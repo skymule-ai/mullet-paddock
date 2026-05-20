@@ -1,0 +1,10 @@
+drones:
+  - id: uav_0
+    namespace: /uav_0
+    px4_instance: 0
+    target_system: 1
+    takeoff_action: /uav_0/takeoff
+    land_action: /uav_0/land
+    status_topic: /uav_0/mullet/status
+    events_topic: /uav_0/mullet/events
+

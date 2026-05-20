@@ -1,0 +1,43 @@
+import asyncio
+import json
+
+import pytest
+
+from mullet_control_gateway.main import create_app
+
+
+@pytest.mark.anyio
+async def test_fleet_websocket_receives_enveloped_messages():
+    app = create_app()
+    sent_messages = []
+    receive_messages = asyncio.Queue()
+    await receive_messages.put({"type": "websocket.connect"})
+    await receive_messages.put({"type": "websocket.disconnect", "code": 1000})
+
+    scope = {
+        "type": "websocket",
+        "asgi": {"version": "3.0"},
+        "scheme": "ws",
+        "path": "/ws/drones",
+        "raw_path": b"/ws/drones",
+        "query_string": b"",
+        "headers": [],
+        "client": ("testclient", 50000),
+        "server": ("testserver", 80),
+        "subprotocols": [],
+    }
+
+    async def receive():
+        return await receive_messages.get()
+
+    async def send(message):
+        sent_messages.append(message)
+
+    await asyncio.wait_for(app(scope, receive, send), timeout=1)
+
+    payloads = [json.loads(message["text"]) for message in sent_messages if message["type"] == "websocket.send"]
+    assert sent_messages[0]["type"] == "websocket.accept"
+    assert payloads[0]["type"] == "gateway_status"
+    assert payloads[0]["data"]["mode"] == "mock"
+    assert payloads[1]["type"] == "drone_status"
+    assert payloads[1]["data"]["id"] == "uav_0"
