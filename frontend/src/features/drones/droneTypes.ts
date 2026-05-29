@@ -1,6 +1,6 @@
 export type Severity = "debug" | "info" | "warning" | "error";
 export type GatewayMode = "mock" | "ros2";
-export type ActiveAction = "takeoff" | "land" | null;
+export type ActiveAction = "takeoff" | "land" | "enable_offboard" | "disable_offboard" | null;
 
 export interface DroneSummary {
   id: string;
@@ -76,8 +76,15 @@ export type GatewayMessage =
 
 export interface ActionAvailability {
   canTakeoff: boolean;
+  canEnableOffboard: boolean;
+  canDisableOffboard: boolean;
   canLand: boolean;
   canEmergencyLand: boolean;
   canCancel: boolean;
+  takeoffReason?: string;
+  enableOffboardReason?: string;
+  disableOffboardReason?: string;
+  landReason?: string;
+  emergencyLandReason?: string;
+  cancelReason?: string;
 }
-

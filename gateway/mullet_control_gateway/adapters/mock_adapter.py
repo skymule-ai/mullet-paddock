@@ -89,6 +89,10 @@ class MockDroneAdapter(DroneAdapter):
                 return self._reject(drone_id, "takeoff", "Takeoff is already active", status.active_goal_id)
             if status.active_action == "land":
                 return self._reject(drone_id, "takeoff", "Cannot take off while landing is active", status.active_goal_id)
+            if status.active_action is not None:
+                return self._reject(drone_id, "takeoff", f"Cannot take off while {status.active_action} is active", status.active_goal_id)
+            if status.state not in {"READY", "OFFBOARD_HOLD"}:
+                return self._reject(drone_id, "takeoff", "Takeoff is only available from READY or OFFBOARD_HOLD")
 
             goal_id = str(uuid4())
             self._set_action(status, "takeoff", goal_id, "accepted", f"Takeoff accepted to {request.altitude_m:.1f} m")
@@ -116,8 +120,8 @@ class MockDroneAdapter(DroneAdapter):
             if request.emergency and status.active_action == "takeoff":
                 await self._cancel_task(drone_id)
                 await self._emit_event(drone_id, "warning", "operator", "Emergency land preempted active takeoff")
-            elif status.active_action == "takeoff":
-                return self._reject(drone_id, "land", "Normal land cannot interrupt active takeoff", status.active_goal_id)
+            elif status.active_action is not None:
+                return self._reject(drone_id, "land", f"Cannot land while {status.active_action} is active", status.active_goal_id)
 
             goal_id = str(uuid4())
             phase = "emergency_land_accepted" if request.emergency else "accepted"
@@ -138,6 +142,74 @@ class MockDroneAdapter(DroneAdapter):
             drone_id=drone_id,
             action="emergency_land" if request.emergency else "land",
             message=message,
+            goal_id=goal_id,
+        )
+
+    async def enable_offboard(self, drone_id: str) -> ActionResponse:
+        async with self._lock:
+            status = self._require_status(drone_id)
+            if not status.connected:
+                return self._reject(drone_id, "enable_offboard", "Drone must be connected before enabling offboard")
+            if status.active_action is not None:
+                return self._reject(
+                    drone_id,
+                    "enable_offboard",
+                    f"Cannot enable offboard while {status.active_action} is active",
+                    status.active_goal_id,
+                )
+            if status.state != "READY":
+                return self._reject(drone_id, "enable_offboard", "Enable Offboard is only available from READY")
+            if status.armed:
+                return self._reject(drone_id, "enable_offboard", "Enable Offboard requires a disarmed drone")
+            if status.offboard:
+                return self._reject(drone_id, "enable_offboard", "Drone is already in offboard mode")
+            if not status.local_position_valid:
+                return self._reject(drone_id, "enable_offboard", "Enable Offboard requires valid local position")
+
+            goal_id = str(uuid4())
+            self._set_action(status, "enable_offboard", goal_id, "accepted", "Enable Offboard accepted")
+            await self._emit_event(drone_id, "info", "operator", "Enable Offboard requested")
+            await self._emit_status(status)
+            self._tasks[drone_id] = asyncio.create_task(self._run_enable_offboard(drone_id, goal_id))
+
+        return ActionResponse(
+            accepted=True,
+            drone_id=drone_id,
+            action="enable_offboard",
+            message="Enable Offboard accepted",
+            goal_id=goal_id,
+        )
+
+    async def disable_offboard(self, drone_id: str) -> ActionResponse:
+        async with self._lock:
+            status = self._require_status(drone_id)
+            if not status.connected:
+                return self._reject(drone_id, "disable_offboard", "Drone must be connected before disabling offboard")
+            if status.active_action is not None:
+                return self._reject(
+                    drone_id,
+                    "disable_offboard",
+                    f"Cannot disable offboard while {status.active_action} is active",
+                    status.active_goal_id,
+                )
+            if status.state != "OFFBOARD_HOLD":
+                return self._reject(drone_id, "disable_offboard", "Disable Offboard is only available from OFFBOARD_HOLD")
+            if status.armed:
+                return self._reject(drone_id, "disable_offboard", "Disable Offboard requires a disarmed drone")
+            if not status.offboard:
+                return self._reject(drone_id, "disable_offboard", "Drone is not in offboard mode")
+
+            goal_id = str(uuid4())
+            self._set_action(status, "disable_offboard", goal_id, "accepted", "Disable Offboard accepted")
+            await self._emit_event(drone_id, "info", "operator", "Disable Offboard requested")
+            await self._emit_status(status)
+            self._tasks[drone_id] = asyncio.create_task(self._run_disable_offboard(drone_id, goal_id))
+
+        return ActionResponse(
+            accepted=True,
+            drone_id=drone_id,
+            action="disable_offboard",
+            message="Disable Offboard accepted",
             goal_id=goal_id,
         )
 
@@ -162,8 +234,23 @@ class MockDroneAdapter(DroneAdapter):
                 status.land_goal_active = True
                 await self._emit_status(status)
                 self._tasks[drone_id] = asyncio.create_task(self._run_land(drone_id, status.active_goal_id or "", False))
+            elif active_action == "disable_offboard":
+                status.state = "OFFBOARD_HOLD"
+                status.armed = False
+                status.offboard = True
+                status.command_stream_active = True
+                status.px4_nav_state = "OFFBOARD"
+                status.px4_arming_state = "STANDBY"
+                self._clear_action(status)
+                await self._emit_event(drone_id, "info", "operator", "Cancelled active disable_offboard action")
+                await self._emit_status(status)
             else:
                 status.state = "READY"
+                status.armed = False
+                status.offboard = False
+                status.command_stream_active = False
+                status.px4_nav_state = "MANUAL"
+                status.px4_arming_state = "STANDBY"
                 self._clear_action(status)
                 await self._emit_event(drone_id, "info", "operator", f"Cancelled active {active_action} action")
                 await self._emit_status(status)
@@ -278,6 +365,84 @@ class MockDroneAdapter(DroneAdapter):
         except asyncio.CancelledError:
             return
 
+    async def _run_enable_offboard(self, drone_id: str, goal_id: str) -> None:
+        transitions = [
+            ("ENABLE_OFFBOARD_REQUESTED", False, "enable_offboard_requested", "Enable Offboard command queued"),
+            ("WARMUP_OFFBOARD_HOLD_SETPOINTS", False, "warmup_offboard_hold_setpoints", "Streaming hold setpoints"),
+            ("REQUEST_OFFBOARD_ONLY", False, "request_offboard_only", "Requesting OFFBOARD mode"),
+            ("OFFBOARD_HOLD", True, "complete", "Offboard enabled; holding position"),
+        ]
+        try:
+            for state, offboard, phase, feedback in transitions:
+                await asyncio.sleep(0.25)
+                async with self._lock:
+                    status = self._require_status(drone_id)
+                    if status.active_goal_id != goal_id:
+                        return
+                    status.previous_state = status.state
+                    status.state = state
+                    status.armed = False
+                    status.offboard = offboard
+                    status.command_stream_active = state != "ENABLE_OFFBOARD_REQUESTED"
+                    status.action_phase = phase
+                    status.action_feedback = feedback
+                    status.px4_nav_state = "OFFBOARD" if offboard else "MANUAL"
+                    status.px4_arming_state = "STANDBY"
+                    await self._emit_status(status)
+
+            async with self._lock:
+                status = self._require_status(drone_id)
+                if status.active_goal_id == goal_id:
+                    self._clear_action(status)
+                    status.state = "OFFBOARD_HOLD"
+                    status.armed = False
+                    status.offboard = True
+                    status.command_stream_active = True
+                    status.px4_nav_state = "OFFBOARD"
+                    status.px4_arming_state = "STANDBY"
+                    await self._emit_event(drone_id, "info", "mock_adapter", "Enable Offboard completed; holding position")
+                    await self._emit_status(status)
+        except asyncio.CancelledError:
+            return
+
+    async def _run_disable_offboard(self, drone_id: str, goal_id: str) -> None:
+        transitions = [
+            ("DISABLE_OFFBOARD_REQUESTED", True, "disable_offboard_requested", "Requesting Position mode"),
+            ("READY", False, "complete", "Offboard disabled; ready"),
+        ]
+        try:
+            for state, offboard, phase, feedback in transitions:
+                await asyncio.sleep(0.25)
+                async with self._lock:
+                    status = self._require_status(drone_id)
+                    if status.active_goal_id != goal_id:
+                        return
+                    status.previous_state = status.state
+                    status.state = state
+                    status.armed = False
+                    status.offboard = offboard
+                    status.command_stream_active = offboard
+                    status.action_phase = phase
+                    status.action_feedback = feedback
+                    status.px4_nav_state = "OFFBOARD" if offboard else "POSITION"
+                    status.px4_arming_state = "STANDBY"
+                    await self._emit_status(status)
+
+            async with self._lock:
+                status = self._require_status(drone_id)
+                if status.active_goal_id == goal_id:
+                    self._clear_action(status)
+                    status.state = "READY"
+                    status.armed = False
+                    status.offboard = False
+                    status.command_stream_active = False
+                    status.px4_nav_state = "POSITION"
+                    status.px4_arming_state = "STANDBY"
+                    await self._emit_event(drone_id, "info", "mock_adapter", "Disable Offboard completed; drone is ready")
+                    await self._emit_status(status)
+        except asyncio.CancelledError:
+            return
+
     def _set_action(self, status: DroneStatus, action: str, goal_id: str, phase: str, feedback: str) -> None:
         status.active_action = action  # type: ignore[assignment]
         status.active_goal_id = goal_id
@@ -318,4 +483,3 @@ class MockDroneAdapter(DroneAdapter):
     async def _publish(self, payload: DroneStatus | DroneEvent) -> None:
         for callback in list(self._callbacks):
             await callback(payload)
-

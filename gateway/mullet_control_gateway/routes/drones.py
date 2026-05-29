@@ -61,6 +61,22 @@ async def land_drone(drone_id: str, payload: LandRequest, request: Request) -> A
         raise not_found(drone_id) from exc
 
 
+@router.post("/{drone_id}/enable-offboard", response_model=ActionResponse)
+async def enable_offboard(drone_id: str, request: Request) -> ActionResponse:
+    try:
+        return await adapter_from(request).enable_offboard(drone_id)
+    except KeyError as exc:
+        raise not_found(drone_id) from exc
+
+
+@router.post("/{drone_id}/disable-offboard", response_model=ActionResponse)
+async def disable_offboard(drone_id: str, request: Request) -> ActionResponse:
+    try:
+        return await adapter_from(request).disable_offboard(drone_id)
+    except KeyError as exc:
+        raise not_found(drone_id) from exc
+
+
 @router.post("/{drone_id}/cancel", response_model=ActionResponse)
 async def cancel_drone(drone_id: str, request: Request) -> ActionResponse:
     try:
@@ -75,4 +91,3 @@ async def drone_events(drone_id: str, request: Request) -> list[DroneEvent]:
         return await adapter_from(request).get_events(drone_id)
     except KeyError as exc:
         raise not_found(drone_id) from exc
-

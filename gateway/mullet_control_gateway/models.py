@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 Severity = Literal["debug", "info", "warning", "error"]
 GatewayMessageType = Literal["drone_status", "drone_event", "gateway_status", "error"]
-ActiveAction = Literal["takeoff", "land"] | None
+ActiveAction = Literal["takeoff", "land", "enable_offboard", "disable_offboard"] | None
 
 
 def utc_now_iso() -> str:
@@ -96,4 +96,3 @@ class GatewayError(BaseModel):
 class GatewayMessage(BaseModel):
     type: GatewayMessageType
     data: DroneStatus | DroneEvent | GatewayHealth | GatewayError | dict[str, Any]
-
