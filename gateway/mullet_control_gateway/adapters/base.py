@@ -35,6 +35,14 @@ class DroneAdapter(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    async def enable_offboard(self, drone_id: str) -> ActionResponse:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def disable_offboard(self, drone_id: str) -> ActionResponse:
+        raise NotImplementedError
+
+    @abstractmethod
     async def cancel(self, drone_id: str) -> ActionResponse:
         raise NotImplementedError
 
@@ -45,4 +53,3 @@ class DroneAdapter(ABC):
     @abstractmethod
     def subscribe_status(self, callback: StatusCallback) -> None:
         raise NotImplementedError
-

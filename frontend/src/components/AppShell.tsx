@@ -1,18 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Cloud, Command } from "lucide-react";
+import { Command } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
 import { gatewayClient } from "../api/client";
 import { connectGatewaySocket } from "../api/websocket";
 import { useDroneStore } from "../features/drones/droneStore";
 import type { ActionResponse } from "../features/drones/droneTypes";
-import { ActionPanel } from "./ActionPanel";
 import { ConnectionBar } from "./ConnectionBar";
-import { DebugPanel } from "./DebugPanel";
+import { ControlSplitView } from "./ControlSplitView";
 import { DroneList } from "./DroneList";
-import { DroneStatusCard } from "./DroneStatusCard";
-import { EventTimeline } from "./EventTimeline";
-import { StateMachineGraph } from "./StateMachineGraph";
 
 export function AppShell() {
   const {
@@ -22,8 +18,6 @@ export function AppShell() {
     selectedDroneId,
     websocketConnected,
     lastUpdateAt,
-    lastActionResponse,
-    recentMessages,
     setInitialDrones,
     selectDrone,
     setWebSocketConnected,
@@ -60,7 +54,7 @@ export function AppShell() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-950">
+    <div className="app-shell min-h-screen bg-slate-100 text-slate-950">
       <header className="topbar">
         <div>
           <div className="flex items-center gap-3">
@@ -79,38 +73,26 @@ export function AppShell() {
       <main className="workspace">
         <DroneList drones={droneList} selectedDroneId={selectedDroneId} onSelect={selectDrone} />
 
-        <div className="main-column">
-          <section className="hero-strip">
-            <div>
-              <span className="eyebrow">Selected drone</span>
-              <h2>{selectedDrone?.id ?? "No drone selected"}</h2>
-              <p>{selectedDrone?.namespace ?? "Waiting for gateway discovery"}</p>
-            </div>
-            <Cloud className="text-slate-500" size={34} />
-          </section>
-          <DroneStatusCard status={selectedDrone} />
-          <ActionPanel
-            status={selectedDrone}
-            onConnect={() => selectedDrone && runAction(() => gatewayClient.connect(selectedDrone.id))}
-            onTakeoff={() => selectedDrone && runAction(() => gatewayClient.takeoff(selectedDrone.id, { altitude_m: 2.0 }))}
-            onLand={(emergency) =>
-              selectedDrone &&
-              runAction(() =>
-                gatewayClient.land(selectedDrone.id, {
-                  reason: emergency ? "operator_emergency" : "operator_request",
-                  emergency
-                })
-              )
-            }
-            onCancel={() => selectedDrone && runAction(() => gatewayClient.cancel(selectedDrone.id))}
-          />
-          <StateMachineGraph status={selectedDrone} />
-        </div>
-
-        <div className="side-column">
-          <EventTimeline events={events} selectedDroneId={selectedDroneId} />
-          <DebugPanel status={selectedDrone} lastActionResponse={lastActionResponse} recentMessages={recentMessages} />
-        </div>
+        <ControlSplitView
+          events={events}
+          selectedDroneId={selectedDroneId}
+          status={selectedDrone}
+          onConnect={() => selectedDrone && runAction(() => gatewayClient.connect(selectedDrone.id))}
+          onDisconnect={() => selectedDrone && runAction(() => gatewayClient.disconnect(selectedDrone.id))}
+          onTakeoff={() => selectedDrone && runAction(() => gatewayClient.takeoff(selectedDrone.id, { altitude_m: 2.0 }))}
+          onEnableOffboard={() => selectedDrone && runAction(() => gatewayClient.enableOffboard(selectedDrone.id))}
+          onDisableOffboard={() => selectedDrone && runAction(() => gatewayClient.disableOffboard(selectedDrone.id))}
+          onLand={(emergency) =>
+            selectedDrone &&
+            runAction(() =>
+              gatewayClient.land(selectedDrone.id, {
+                reason: emergency ? "operator_emergency" : "operator_request",
+                emergency
+              })
+            )
+          }
+          onCancel={() => selectedDrone && runAction(() => gatewayClient.cancel(selectedDrone.id))}
+        />
       </main>
     </div>
   );

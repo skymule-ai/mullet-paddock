@@ -80,6 +80,24 @@ class Ros2DroneAdapter(DroneAdapter):
             message="ROS 2 land action client is not wired in this milestone",
         )
 
+    async def enable_offboard(self, drone_id: str) -> ActionResponse:
+        self._require_status(drone_id)
+        return ActionResponse(
+            accepted=False,
+            drone_id=drone_id,
+            action="enable_offboard",
+            message="ROS 2 enable_offboard action client is not wired in this milestone",
+        )
+
+    async def disable_offboard(self, drone_id: str) -> ActionResponse:
+        self._require_status(drone_id)
+        return ActionResponse(
+            accepted=False,
+            drone_id=drone_id,
+            action="disable_offboard",
+            message="ROS 2 disable_offboard action client is not wired in this milestone",
+        )
+
     async def cancel(self, drone_id: str) -> ActionResponse:
         self._require_status(drone_id)
         return ActionResponse(
@@ -123,4 +141,3 @@ class Ros2DroneAdapter(DroneAdapter):
             return self._statuses[drone_id]
         except KeyError as exc:
             raise KeyError(f"Unknown drone: {drone_id}") from exc
-

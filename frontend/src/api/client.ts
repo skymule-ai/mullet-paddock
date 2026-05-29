@@ -21,9 +21,10 @@ export const gatewayClient = {
   disconnect: (droneId: string) => requestJson<ActionResponse>(`/api/drones/${droneId}/disconnect`, { method: "POST" }),
   takeoff: (droneId: string, payload: TakeoffRequest) =>
     requestJson<ActionResponse>(`/api/drones/${droneId}/takeoff`, { method: "POST", body: JSON.stringify(payload) }),
+  enableOffboard: (droneId: string) => requestJson<ActionResponse>(`/api/drones/${droneId}/enable-offboard`, { method: "POST" }),
+  disableOffboard: (droneId: string) => requestJson<ActionResponse>(`/api/drones/${droneId}/disable-offboard`, { method: "POST" }),
   land: (droneId: string, payload: LandRequest) =>
     requestJson<ActionResponse>(`/api/drones/${droneId}/land`, { method: "POST", body: JSON.stringify(payload) }),
   cancel: (droneId: string) => requestJson<ActionResponse>(`/api/drones/${droneId}/cancel`, { method: "POST" }),
   events: (droneId: string) => requestJson<DroneEvent[]>(`/api/drones/${droneId}/events`)
 };
-
