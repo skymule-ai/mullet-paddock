@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field
 
 
 Severity = Literal["debug", "info", "warning", "error"]
-GatewayMessageType = Literal["drone_status", "drone_event", "gateway_status", "error"]
-ActiveAction = Literal["takeoff", "land", "enable_offboard", "disable_offboard"] | None
+GatewayMessageType = Literal["drone_status", "drone_event", "drone_removed", "gateway_status", "error"]
+ActiveAction = Literal["takeoff", "land", "enable_offboard", "disable_offboard", "arm", "disarm"] | None
 
 
 def utc_now_iso() -> str:
@@ -44,6 +44,22 @@ class DroneStatus(BaseModel):
     can_cancel_action: bool = False
     takeoff_goal_active: bool = False
     land_goal_active: bool = False
+    enable_offboard_goal_active: bool = False
+    disable_offboard_goal_active: bool = False
+    arm_goal_active: bool = False
+    disarm_goal_active: bool = False
+    runtime_mode: str | None = None
+    has_vehicle_status: bool = False
+    has_local_position: bool = False
+    has_land_detected: bool = False
+    action_paths: dict[str, str] = Field(default_factory=dict)
+    can_takeoff: bool | None = None
+    can_land: bool | None = None
+    can_enable_offboard: bool | None = None
+    can_disable_offboard: bool | None = None
+    can_arm: bool | None = None
+    can_disarm: bool | None = None
+    can_emergency_land: bool | None = None
     x: float | None = None
     y: float | None = None
     z: float | None = None
@@ -62,6 +78,11 @@ class DroneEvent(BaseModel):
     severity: Severity
     source: str
     message: str
+
+
+class DroneRemoved(BaseModel):
+    drone_id: str
+    reason: str
 
 
 class TakeoffRequest(BaseModel):
@@ -95,4 +116,4 @@ class GatewayError(BaseModel):
 
 class GatewayMessage(BaseModel):
     type: GatewayMessageType
-    data: DroneStatus | DroneEvent | GatewayHealth | GatewayError | dict[str, Any]
+    data: DroneStatus | DroneEvent | DroneRemoved | GatewayHealth | GatewayError | dict[str, Any]
