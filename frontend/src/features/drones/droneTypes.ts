@@ -1,6 +1,6 @@
 export type Severity = "debug" | "info" | "warning" | "error";
 export type GatewayMode = "mock" | "ros2";
-export type ActiveAction = "takeoff" | "land" | "enable_offboard" | "disable_offboard" | null;
+export type ActiveAction = "takeoff" | "land" | "enable_offboard" | "disable_offboard" | "arm" | "disarm" | null;
 
 export interface DroneSummary {
   id: string;
@@ -24,6 +24,22 @@ export interface DroneStatus extends DroneSummary {
   can_cancel_action: boolean;
   takeoff_goal_active: boolean;
   land_goal_active: boolean;
+  enable_offboard_goal_active?: boolean;
+  disable_offboard_goal_active?: boolean;
+  arm_goal_active?: boolean;
+  disarm_goal_active?: boolean;
+  runtime_mode?: string | null;
+  has_vehicle_status?: boolean;
+  has_local_position?: boolean;
+  has_land_detected?: boolean;
+  action_paths?: Record<string, string>;
+  can_takeoff?: boolean | null;
+  can_land?: boolean | null;
+  can_enable_offboard?: boolean | null;
+  can_disable_offboard?: boolean | null;
+  can_arm?: boolean | null;
+  can_disarm?: boolean | null;
+  can_emergency_land?: boolean | null;
   x: number | null;
   y: number | null;
   z: number | null;
@@ -41,6 +57,11 @@ export interface DroneEvent {
   severity: Severity;
   source: string;
   message: string;
+}
+
+export interface DroneRemoved {
+  drone_id: string;
+  reason: string;
 }
 
 export interface TakeoffRequest {
@@ -71,6 +92,7 @@ export interface GatewayHealth {
 export type GatewayMessage =
   | { type: "drone_status"; data: DroneStatus }
   | { type: "drone_event"; data: DroneEvent }
+  | { type: "drone_removed"; data: DroneRemoved }
   | { type: "gateway_status"; data: GatewayHealth }
   | { type: "error"; data: { message: string } };
 

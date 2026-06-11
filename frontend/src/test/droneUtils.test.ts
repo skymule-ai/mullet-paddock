@@ -57,6 +57,16 @@ describe("drone utilities", () => {
   });
 
   it("derives action availability", () => {
+    expect(getActionAvailability({ ...baseStatus, can_takeoff: false, can_enable_offboard: false })).toMatchObject({
+      canTakeoff: false,
+      canEnableOffboard: false
+    });
+
+    expect(getActionAvailability({ ...baseStatus, can_takeoff: null, can_enable_offboard: null })).toMatchObject({
+      canTakeoff: true,
+      canEnableOffboard: true
+    });
+
     expect(getActionAvailability(baseStatus)).toMatchObject({
       canTakeoff: true,
       canEnableOffboard: true,

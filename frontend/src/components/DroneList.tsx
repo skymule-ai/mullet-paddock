@@ -17,6 +17,7 @@ export function DroneList({ drones, selectedDroneId, onSelect }: DroneListProps)
         <h2>Drones</h2>
       </div>
       <div className="mt-4 space-y-2">
+        {drones.length === 0 && <div className="empty-panel">No drones discovered</div>}
         {drones.map((drone) => {
           const isConnected = Boolean(drone.connected);
 

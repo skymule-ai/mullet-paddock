@@ -1,4 +1,4 @@
-.PHONY: install dev frontend-dev gateway-dev test lint build
+.PHONY: install dev ros2-dev ros2-down frontend-dev gateway-dev test lint build
 
 install:
 	cd gateway && python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
@@ -6,6 +6,14 @@ install:
 
 dev:
 	docker compose -f docker/docker-compose.dev.yaml up --build
+
+ros2-dev:
+	@if [ ! -f .env.ros2 ]; then echo "Missing .env.ros2. Copy .env.ros2.example to .env.ros2."; exit 1; fi
+	docker compose --env-file .env.ros2 -f docker/docker-compose.ros2.yaml up --build
+
+ros2-down:
+	@if [ ! -f .env.ros2 ]; then echo "Missing .env.ros2. Copy .env.ros2.example to .env.ros2."; exit 1; fi
+	docker compose --env-file .env.ros2 -f docker/docker-compose.ros2.yaml down
 
 frontend-dev:
 	cd frontend && npm run dev
