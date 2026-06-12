@@ -17,8 +17,11 @@ coverage/
 .env
 .env.*
 !.env.example
+!.env.ros2.example
+
+# Local ROS 2 interface checkout
+gateway/vendor/mullet_interfaces/
 
 # Logs and OS files
 *.log
 .DS_Store
-

@@ -79,11 +79,11 @@ export function getActionAvailability(status: DroneStatus | null): ActionAvailab
     connected && !activeAction && status.state === "OFFBOARD_HOLD" && !status.armed && status.offboard;
 
   return {
-    canTakeoff: connected && !activeAction && (status.state === "READY" || status.state === "OFFBOARD_HOLD"),
-    canEnableOffboard,
-    canDisableOffboard,
-    canLand: connected && !activeAction && inFlightContext,
-    canEmergencyLand: connected && !landingActive && status.active_action !== "disable_offboard" && emergencyContext,
+    canTakeoff: status.can_takeoff ?? (connected && !activeAction && (status.state === "READY" || status.state === "OFFBOARD_HOLD")),
+    canEnableOffboard: status.can_enable_offboard ?? canEnableOffboard,
+    canDisableOffboard: status.can_disable_offboard ?? canDisableOffboard,
+    canLand: status.can_land ?? (connected && !activeAction && inFlightContext),
+    canEmergencyLand: status.can_emergency_land ?? (connected && !landingActive && status.active_action !== "disable_offboard" && emergencyContext),
     canCancel: status.can_cancel_action,
     takeoffReason: connected
       ? activeAction
