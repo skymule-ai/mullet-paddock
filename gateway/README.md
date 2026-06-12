@@ -35,10 +35,27 @@ Mock mode starts without ROS 2 dependencies and exposes `uav_0`. It supports con
 
 ROS 2 mode is a placeholder boundary for the next milestone. `ros2_adapter.py` must import ROS dependencies lazily so mock mode remains portable.
 
+Discovery in ROS 2 mode is heartbeat-only. The gateway starts with an empty drone list, adds drones when they publish `/mullet/heartbeat` with `mullet_interfaces/msg/DroneHeartbeat`, and removes them when heartbeat becomes stale.
+
+For host-networked Docker runs with Fast DDS, the gateway compose file sets `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` by default. Without that override, DDS discovery can show `/mullet/heartbeat` while samples are not delivered across containers.
+
+Dockerized ROS 2 mode expects a local checkout of the shared interface package:
+
+```bash
+mkdir -p gateway/vendor
+git clone git@github.com:skymule-ai/mullet-interfaces.git gateway/vendor/mullet_interfaces
+```
+
+Update that checkout before rebuilding when interface definitions change:
+
+```bash
+git -C gateway/vendor/mullet_interfaces pull --ff-only
+```
+
 Expected future wiring:
 
 ```python
-from mullet_msgs.action import Takeoff, Land
+from mullet_interfaces.action import Takeoff, Land
 ```
 
 Then create `rclpy` action clients for configured action names such as:

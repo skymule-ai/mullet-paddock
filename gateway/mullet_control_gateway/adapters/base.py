@@ -3,10 +3,10 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 
-from ..models import ActionResponse, DroneEvent, DroneStatus, LandRequest, TakeoffRequest
+from ..models import ActionResponse, DroneEvent, DroneRemoved, DroneStatus, LandRequest, TakeoffRequest
 
 
-StatusCallback = Callable[[DroneStatus | DroneEvent], Awaitable[None]]
+StatusCallback = Callable[[DroneStatus | DroneEvent | DroneRemoved], Awaitable[None]]
 
 
 class DroneAdapter(ABC):

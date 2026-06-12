@@ -91,6 +91,13 @@ describe("operator UI components", () => {
     expect(container.querySelector(".mini-badge")).toBeNull();
   });
 
+  it("renders an empty discovery state with no drones", () => {
+    render(<DroneList drones={[]} selectedDroneId={null} onSelect={vi.fn()} />);
+
+    expect(screen.getByText("No drones discovered")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("masks stale discovery row telemetry while keeping disconnected drones selectable", () => {
     const onSelect = vi.fn();
     const { container } = render(

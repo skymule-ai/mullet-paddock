@@ -29,11 +29,12 @@ export const useDroneStore = create<DroneStoreState>((set) => ({
   recentMessages: [],
   setInitialDrones: (drones) =>
     set((state) => {
-      const nextDrones = { ...state.drones };
+      const nextDrones: Record<string, DroneStatus> = {};
       for (const drone of drones) nextDrones[drone.id] = drone;
+      const selectedDroneId = state.selectedDroneId && nextDrones[state.selectedDroneId] ? state.selectedDroneId : drones[0]?.id ?? null;
       return {
         drones: nextDrones,
-        selectedDroneId: state.selectedDroneId ?? drones[0]?.id ?? null,
+        selectedDroneId,
         lastUpdateAt: new Date().toISOString()
       };
     }),
@@ -57,6 +58,16 @@ export const useDroneStore = create<DroneStoreState>((set) => ({
           lastUpdateAt: new Date().toISOString()
         };
       }
+      if (message.type === "drone_removed") {
+        const nextDrones = { ...state.drones };
+        delete nextDrones[message.data.drone_id];
+        return {
+          drones: nextDrones,
+          selectedDroneId: state.selectedDroneId === message.data.drone_id ? null : state.selectedDroneId,
+          recentMessages,
+          lastUpdateAt: new Date().toISOString()
+        };
+      }
       if (message.type === "gateway_status") {
         return { gateway: message.data, recentMessages, lastUpdateAt: new Date().toISOString() };
       }
@@ -64,4 +75,3 @@ export const useDroneStore = create<DroneStoreState>((set) => ({
     }),
   setLastActionResponse: (response) => set({ lastActionResponse: response })
 }));
-
