@@ -29,13 +29,20 @@ python3 -m venv .venv
 
 ## Mock Mode
 
-Mock mode starts without ROS 2 dependencies and exposes `uav_0`. It supports connect, disconnect, takeoff, land, emergency land, cancel, status updates, and events.
+Mock mode starts without ROS 2 dependencies and exposes three drones (`uav_0`..`uav_2`) around
+PX4 SITL's default home. It scripts takeoff, mission, hold, return home, and land with moving
+positions, and publishes the same four states and `can_*` flags as `mullet_core`.
 
 ## ROS 2 Mode
 
-ROS 2 mode is a placeholder boundary for the next milestone. `ros2_adapter.py` must import ROS dependencies lazily so mock mode remains portable.
+`ros2_adapter.py` imports ROS dependencies lazily so mock mode remains portable.
 
 Discovery in ROS 2 mode is heartbeat-only. The gateway starts with an empty drone list, adds drones when they publish `/mullet/heartbeat` with `mullet_interfaces/msg/DroneHeartbeat`, and removes them when heartbeat becomes stale.
+
+Commands go to the paths each heartbeat advertises: `rclpy` action clients for `takeoff`,
+`land`, and `return_home` (`mullet_interfaces/action/*`), and `std_srvs/srv/Trigger` clients
+for `start_mission` and `hold`. A command returns once `mullet_core` accepts or rejects it,
+within 3 s; progress arrives through the heartbeat.
 
 For host-networked Docker runs with Fast DDS, the gateway compose file sets `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` by default. Without that override, DDS discovery can show `/mullet/heartbeat` while samples are not delivered across containers.
 
@@ -52,19 +59,6 @@ Update that checkout before rebuilding when interface definitions change:
 git -C gateway/vendor/mullet_interfaces pull --ff-only
 ```
 
-Expected future wiring:
-
-```python
-from mullet_interfaces.action import Takeoff, Land
-```
-
-Then create `rclpy` action clients for configured action names such as:
-
-```text
-/uav_0/takeoff
-/uav_0/land
-```
-
 ## API
 
 ```text
@@ -75,7 +69,9 @@ POST /api/drones/{drone_id}/connect
 POST /api/drones/{drone_id}/disconnect
 POST /api/drones/{drone_id}/takeoff
 POST /api/drones/{drone_id}/land
-POST /api/drones/{drone_id}/cancel
+POST /api/drones/{drone_id}/return-home
+POST /api/drones/{drone_id}/start-mission
+POST /api/drones/{drone_id}/hold
 GET  /api/drones/{drone_id}/events
 WS   /ws/drones
 WS   /ws/drones/{drone_id}

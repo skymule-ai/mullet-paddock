@@ -1,53 +1,43 @@
 export type Severity = "debug" | "info" | "warning" | "error";
 export type GatewayMode = "mock" | "ros2";
-export type ActiveAction = "takeoff" | "land" | "enable_offboard" | "disable_offboard" | "arm" | "disarm" | null;
+// Which transition mullet_core is running while its state is TRANSITION.
+export type ActiveAction = "takeoff" | "land" | "return_home" | null;
+// Operator commands; each maps to one gateway route and one mullet_core action or service.
+export type DroneCommand = "takeoff" | "land" | "return_home" | "start_mission" | "hold";
 
-export interface DroneSummary {
+export interface DroneStatus {
   id: string;
   namespace: string;
   connected: boolean;
   state: string;
+  previous_state: string | null;
   armed: boolean;
   offboard: boolean;
-  last_heartbeat_age_ms: number | null;
-}
-
-export interface DroneStatus extends DroneSummary {
-  previous_state: string | null;
   local_position_valid: boolean;
   command_stream_active: boolean;
   active_action: ActiveAction;
-  active_goal_id: string | null;
-  action_phase: string | null;
-  action_feedback: string | null;
-  action_started_at: string | null;
-  can_cancel_action: boolean;
-  takeoff_goal_active: boolean;
-  land_goal_active: boolean;
-  enable_offboard_goal_active?: boolean;
-  disable_offboard_goal_active?: boolean;
-  arm_goal_active?: boolean;
-  disarm_goal_active?: boolean;
-  runtime_mode?: string | null;
   has_vehicle_status?: boolean;
   has_local_position?: boolean;
   has_land_detected?: boolean;
   action_paths?: Record<string, string>;
-  can_takeoff?: boolean | null;
-  can_land?: boolean | null;
-  can_enable_offboard?: boolean | null;
-  can_disable_offboard?: boolean | null;
-  can_arm?: boolean | null;
-  can_disarm?: boolean | null;
-  can_emergency_land?: boolean | null;
+  can_takeoff: boolean;
+  can_land: boolean;
+  can_return_home: boolean;
+  can_start_mission: boolean;
+  can_hold: boolean;
   x: number | null;
   y: number | null;
   z: number | null;
   yaw: number | null;
+  global_position_valid: boolean;
+  lat: number | null;
+  lon: number | null;
+  alt: number | null;
   px4_nav_state: string | null;
   px4_arming_state: string | null;
   last_event: string | null;
   last_error: string | null;
+  last_heartbeat_age_ms: number | null;
 }
 
 export interface DroneEvent {
@@ -66,12 +56,6 @@ export interface DroneRemoved {
 
 export interface TakeoffRequest {
   altitude_m: number;
-  timeout_s?: number | null;
-}
-
-export interface LandRequest {
-  reason: string;
-  emergency: boolean;
 }
 
 export interface ActionResponse {
@@ -98,15 +82,10 @@ export type GatewayMessage =
 
 export interface ActionAvailability {
   canTakeoff: boolean;
-  canEnableOffboard: boolean;
-  canDisableOffboard: boolean;
   canLand: boolean;
-  canEmergencyLand: boolean;
-  canCancel: boolean;
-  takeoffReason?: string;
-  enableOffboardReason?: string;
-  disableOffboardReason?: string;
-  landReason?: string;
-  emergencyLandReason?: string;
-  cancelReason?: string;
+  canReturnHome: boolean;
+  canStartMission: boolean;
+  canHold: boolean;
+  // Why every command is off (no drone selected, or not connected); undefined otherwise.
+  blockedReason?: string;
 }

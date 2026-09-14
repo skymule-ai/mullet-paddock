@@ -1,48 +1,23 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { useDroneStore } from "../features/drones/droneStore";
+import { TRAIL_POINTS, useDroneStore } from "../features/drones/droneStore";
 import type { DroneStatus } from "../features/drones/droneTypes";
+import { baseStatus } from "./fixtures";
 
-const baseStatus: DroneStatus = {
-  id: "uav_0",
-  namespace: "/uav_0",
-  connected: true,
-  state: "READY",
-  previous_state: null,
-  armed: false,
-  offboard: false,
-  local_position_valid: true,
-  command_stream_active: false,
-  active_action: null,
-  active_goal_id: null,
-  action_phase: null,
-  action_feedback: null,
-  action_started_at: null,
-  can_cancel_action: false,
-  takeoff_goal_active: false,
-  land_goal_active: false,
-  x: 0,
-  y: 0,
-  z: 0,
-  yaw: 0,
-  px4_nav_state: "MANUAL",
-  px4_arming_state: "STANDBY",
-  last_event: null,
-  last_error: null,
-  last_heartbeat_age_ms: 25
-};
+function ingest(drone: DroneStatus) {
+  useDroneStore.getState().ingestMessage({ type: "drone_status", data: drone });
+}
 
-describe("drone store discovery", () => {
+describe("drone store", () => {
   afterEach(() => {
     useDroneStore.setState({
       drones: {},
+      trails: {},
       events: [],
       gateway: null,
       selectedDroneId: null,
       websocketConnected: false,
-      lastUpdateAt: null,
-      lastActionResponse: null,
-      recentMessages: []
+      lastUpdateAt: null
     });
   });
 
@@ -56,8 +31,8 @@ describe("drone store discovery", () => {
     expect(useDroneStore.getState().selectedDroneId).toBeNull();
   });
 
-  it("removes stale discoveries from websocket messages", () => {
-    useDroneStore.getState().ingestMessage({ type: "drone_status", data: baseStatus });
+  it("removes stale discoveries and their trails from websocket messages", () => {
+    ingest(baseStatus);
     expect(useDroneStore.getState().selectedDroneId).toBe("uav_0");
 
     useDroneStore.getState().ingestMessage({
@@ -66,6 +41,30 @@ describe("drone store discovery", () => {
     });
 
     expect(useDroneStore.getState().drones).toEqual({});
+    expect(useDroneStore.getState().trails).toEqual({});
     expect(useDroneStore.getState().selectedDroneId).toBeNull();
+  });
+
+  it("records a trail of distinct global positions only", () => {
+    ingest(baseStatus);
+    ingest(baseStatus);
+    ingest({ ...baseStatus, lon: 8.6 });
+    ingest({ ...baseStatus, lon: 8.7, global_position_valid: false });
+
+    expect(useDroneStore.getState().trails.uav_0).toEqual([
+      [8.546164, 47.397971],
+      [8.6, 47.397971]
+    ]);
+  });
+
+  it("caps each trail at the newest points", () => {
+    for (let index = 0; index < TRAIL_POINTS + 10; index += 1) {
+      ingest({ ...baseStatus, lon: index });
+    }
+
+    const trail = useDroneStore.getState().trails.uav_0;
+    expect(trail).toHaveLength(TRAIL_POINTS);
+    expect(trail[0]?.[0]).toBe(10);
+    expect(trail[TRAIL_POINTS - 1]?.[0]).toBe(TRAIL_POINTS + 9);
   });
 });

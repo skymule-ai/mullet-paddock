@@ -1,4 +1,5 @@
 import asyncio
+import math
 import threading
 import time
 from types import SimpleNamespace
@@ -7,6 +8,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 import mullet_control_gateway.main as gateway_main
+from mullet_control_gateway.adapters.mock_adapter import HOME_LAT_DEG, HOME_LON_DEG
 from mullet_control_gateway.adapters.ros2_adapter import Ros2DroneAdapter
 from mullet_control_gateway.main import create_app
 from mullet_control_gateway.settings import Settings
@@ -14,45 +16,39 @@ from mullet_control_gateway.settings import Settings
 
 def heartbeat(**overrides):
     fields = {
+        "schema_version": 3,
         "drone_id": "uav_0",
         "ros_namespace": "/uav_0",
-        "state_label": "READY",
-        "previous_state_label": "INIT",
+        "state_label": "IDLE",
+        "previous_state_label": "TRANSITION",
+        "active_action": "",
         "armed": False,
         "offboard": False,
         "local_position_valid": True,
         "command_stream_valid": False,
-        "active_action": "",
-        "active_action_cancelable": False,
-        "takeoff_active": False,
-        "land_active": False,
-        "enable_offboard_active": False,
-        "disable_offboard_active": False,
-        "arm_active": False,
-        "disarm_active": False,
-        "runtime_mode": "sitl",
         "has_vehicle_status": True,
         "has_local_position": True,
         "has_land_detected": True,
         "takeoff_action_path": "/custom/takeoff",
         "land_action_path": "/custom/land",
-        "enable_offboard_action_path": "/custom/enable_offboard",
-        "disable_offboard_action_path": "/custom/disable_offboard",
-        "arm_action_path": "/custom/arm",
-        "disarm_action_path": "/custom/disarm",
+        "return_home_action_path": "/custom/return_home",
+        "start_mission_service_path": "/custom/start_mission",
+        "hold_service_path": "/custom/hold",
         "can_takeoff": True,
         "can_land": False,
-        "can_enable_offboard": True,
-        "can_disable_offboard": False,
-        "can_arm": True,
-        "can_disarm": True,
-        "can_emergency_land": False,
+        "can_return_home": False,
+        "can_start_mission": False,
+        "can_hold": False,
         "x": 1.0,
         "y": 2.0,
         "z": -3.0,
         "yaw": 0.5,
+        "global_position_valid": True,
+        "lat": 47.4,
+        "lon": 8.5,
+        "alt": 491.0,
         "px4_nav_state_label": "POSCTL",
-        "px4_arming_state_label": "STANDBY",
+        "px4_arming_state_label": "DISARMED",
     }
     fields.update(overrides)
     return SimpleNamespace(**fields)
@@ -65,6 +61,21 @@ async def wait_for_ros2_status(adapter: Ros2DroneAdapter, drone_id: str):
         except KeyError:
             await asyncio.sleep(0.01)
     raise AssertionError(f"Timed out waiting for {drone_id}")
+
+
+async def wait_for_status(client: AsyncClient, drone_id: str, predicate, timeout_s: float = 6.0) -> dict:
+    deadline = time.monotonic() + timeout_s
+    while True:
+        status = (await client.get(f"/api/drones/{drone_id}")).json()
+        if predicate(status):
+            return status
+        if time.monotonic() > deadline:
+            raise AssertionError(f"Timed out; last state {status['state']} / {status['active_action']}")
+        await asyncio.sleep(0.05)
+
+
+async def command(client: AsyncClient, drone_id: str, name: str, **body) -> dict:
+    return (await client.post(f"/api/drones/{drone_id}/{name}", json=body or None)).json()
 
 
 class FakeRosExecutor:
@@ -124,14 +135,21 @@ async def ros2_adapter():
         await asyncio.sleep(0)
 
 
-@pytest.mark.anyio
-async def test_mock_drone_list_includes_uav_0(client: AsyncClient):
-    response = await client.get("/api/drones")
+# --- Mock fleet -------------------------------------------------------------------------
 
-    assert response.status_code == 200
-    drones = response.json()
-    assert drones[0]["id"] == "uav_0"
-    assert drones[0]["state"] == "READY"
+
+@pytest.mark.anyio
+async def test_mock_fleet_starts_idle_around_sitl_home(client: AsyncClient):
+    drones = (await client.get("/api/drones")).json()
+
+    assert [drone["id"] for drone in drones] == ["uav_0", "uav_1", "uav_2"]
+    assert all(drone["state"] == "IDLE" for drone in drones)
+    assert drones[0]["global_position_valid"] is True
+    assert drones[0]["lat"] == pytest.approx(HOME_LAT_DEG)
+    assert drones[0]["lon"] == pytest.approx(HOME_LON_DEG)
+    assert drones[1]["lon"] > drones[0]["lon"]  # Spawned 5 m east.
+    assert drones[0]["can_takeoff"] is True
+    assert drones[0]["can_land"] is False
 
 
 @pytest.mark.anyio
@@ -147,91 +165,131 @@ async def test_connect_does_not_change_px4_state(client: AsyncClient):
 
 
 @pytest.mark.anyio
-async def test_takeoff_and_emergency_land_return_accepted(client: AsyncClient):
-    await client.post("/api/drones/uav_0/connect")
-    takeoff = await client.post("/api/drones/uav_0/takeoff", json={"altitude_m": 2.0})
-    land = await client.post("/api/drones/uav_0/land", json={"reason": "operator_request", "emergency": True})
+async def test_commands_require_connection(client: AsyncClient):
+    response = await command(client, "uav_0", "takeoff", altitude_m=2.0)
 
-    assert takeoff.status_code == 200
-    assert takeoff.json()["accepted"] is True
-    assert land.status_code == 200
-    assert land.json()["accepted"] is True
-    assert land.json()["action"] == "emergency_land"
+    assert response["accepted"] is False
+    assert "connected" in response["message"]
 
 
 @pytest.mark.anyio
-async def test_conflicting_takeoff_is_rejected(client: AsyncClient):
+async def test_mock_commands_rejected_outside_their_states(client: AsyncClient):
     await client.post("/api/drones/uav_0/connect")
-    first = await client.post("/api/drones/uav_0/takeoff", json={"altitude_m": 2.0})
-    second = await client.post("/api/drones/uav_0/takeoff", json={"altitude_m": 2.0})
 
-    assert first.json()["accepted"] is True
-    assert second.json()["accepted"] is False
-    assert "already active" in second.json()["message"]
+    land = await command(client, "uav_0", "land")
+    mission = await command(client, "uav_0", "start-mission")
+    hold = await command(client, "uav_0", "hold")
+    return_home = await command(client, "uav_0", "return-home")
+
+    assert land["accepted"] is False and land["message"] == "vehicle is not armed"
+    assert mission["accepted"] is False and mission["message"] == "state is not HOLD"
+    assert hold["accepted"] is False
+    assert return_home["accepted"] is False
 
 
 @pytest.mark.anyio
-async def test_enable_and_disable_offboard_flow(client: AsyncClient):
+async def test_mock_workflow_takeoff_mission_hold_return_home_land(client: AsyncClient):
     await client.post("/api/drones/uav_0/connect")
 
-    enable = await client.post("/api/drones/uav_0/enable-offboard")
-    assert enable.status_code == 200
-    assert enable.json()["accepted"] is True
-    assert enable.json()["action"] == "enable_offboard"
+    assert (await command(client, "uav_0", "takeoff", altitude_m=2.0))["accepted"] is True
+    assert (await command(client, "uav_0", "takeoff", altitude_m=2.0))["accepted"] is False
+    transition = (await client.get("/api/drones/uav_0")).json()
+    assert transition["state"] == "TRANSITION"
+    assert transition["active_action"] == "takeoff"
+    assert transition["can_land"] is True
 
-    await asyncio.sleep(1.1)
-    enabled_status = (await client.get("/api/drones/uav_0")).json()
-    assert enabled_status["state"] == "OFFBOARD_HOLD"
-    assert enabled_status["offboard"] is True
-    assert enabled_status["armed"] is False
+    holding = await wait_for_status(client, "uav_0", lambda status: status["state"] == "HOLD")
+    assert holding["z"] == pytest.approx(-2.0)
+    assert holding["can_start_mission"] is True
 
-    disable = await client.post("/api/drones/uav_0/disable-offboard")
-    assert disable.status_code == 200
-    assert disable.json()["accepted"] is True
-    assert disable.json()["action"] == "disable_offboard"
+    assert (await command(client, "uav_0", "start-mission"))["accepted"] is True
+    moved = await wait_for_status(
+        client, "uav_0", lambda status: math.hypot(status["x"], status["y"]) > 0.5
+    )
+    assert moved["state"] == "MISSION"
+    assert moved["lat"] != pytest.approx(HOME_LAT_DEG, abs=1e-7) or moved["lon"] != pytest.approx(HOME_LON_DEG, abs=1e-7)
 
-    await asyncio.sleep(0.7)
-    disabled_status = (await client.get("/api/drones/uav_0")).json()
-    assert disabled_status["state"] == "READY"
-    assert disabled_status["offboard"] is False
-    assert disabled_status["armed"] is False
+    assert (await command(client, "uav_0", "hold"))["accepted"] is True
+    assert (await client.get("/api/drones/uav_0")).json()["state"] == "HOLD"
+
+    assert (await command(client, "uav_0", "return-home"))["accepted"] is True
+    home = await wait_for_status(client, "uav_0", lambda status: status["state"] == "HOLD")
+    assert home["x"] == 0.0 and home["y"] == 0.0
+
+    assert (await command(client, "uav_0", "land"))["accepted"] is True
+    landed = await wait_for_status(client, "uav_0", lambda status: status["state"] == "IDLE")
+    assert landed["armed"] is False
+    assert landed["z"] == 0.0
+    assert landed["can_takeoff"] is True
 
 
 @pytest.mark.anyio
-async def test_offboard_actions_reject_invalid_states(client: AsyncClient):
-    disconnected_enable = await client.post("/api/drones/uav_0/enable-offboard")
-    assert disconnected_enable.status_code == 200
-    assert disconnected_enable.json()["accepted"] is False
-    assert "connected" in disconnected_enable.json()["message"]
-
+async def test_events_endpoint_returns_events(client: AsyncClient):
     await client.post("/api/drones/uav_0/connect")
-    invalid_disable = await client.post("/api/drones/uav_0/disable-offboard")
-    assert invalid_disable.status_code == 200
-    assert invalid_disable.json()["accepted"] is False
-    assert "OFFBOARD_HOLD" in invalid_disable.json()["message"]
+    response = await client.get("/api/drones/uav_0/events")
+
+    assert response.status_code == 200
+    assert response.json()[0]["message"] == "Connected to mock drone telemetry"
+
+
+# --- ROS 2 adapter ----------------------------------------------------------------------
 
 
 @pytest.mark.anyio
-async def test_ros2_offboard_actions_are_clear_placeholders(ros2_adapter: Ros2DroneAdapter):
+async def test_ros2_heartbeat_maps_schema_3_fields(ros2_adapter: Ros2DroneAdapter):
+    status = ros2_adapter._status_from_heartbeat(
+        heartbeat(state_label="TRANSITION", active_action="return_home", can_hold=True), now=time.monotonic()
+    )
+
+    assert status is not None
+    assert status.state == "TRANSITION"
+    assert status.active_action == "return_home"
+    assert status.can_hold is True
+    assert (status.lat, status.lon, status.alt) == (47.4, 8.5, 491.0)
+    assert status.action_paths["return_home"] == "/custom/return_home"
+    assert status.action_paths["start_mission"] == "/custom/start_mission"
+    assert status.action_paths["hold"] == "/custom/hold"
+    assert status.last_error is None
+
+
+@pytest.mark.anyio
+async def test_ros2_invalid_global_position_is_not_reported(ros2_adapter: Ros2DroneAdapter):
+    status = ros2_adapter._status_from_heartbeat(heartbeat(global_position_valid=False), now=time.monotonic())
+
+    assert status is not None
+    assert status.lat is None and status.lon is None
+
+
+@pytest.mark.anyio
+async def test_ros2_schema_mismatch_is_surfaced(ros2_adapter: Ros2DroneAdapter):
+    status = ros2_adapter._status_from_heartbeat(heartbeat(schema_version=2), now=time.monotonic())
+
+    assert status is not None
+    assert "schema_version 2" in (status.last_error or "")
+
+
+@pytest.mark.anyio
+async def test_ros2_commands_without_ros_runtime_are_rejected(ros2_adapter: Ros2DroneAdapter):
     adapter = ros2_adapter
     adapter._status_from_heartbeat(heartbeat(drone_id="uav_0"), now=time.monotonic())
 
-    enable = await adapter.enable_offboard("uav_0")
-    disable = await adapter.disable_offboard("uav_0")
+    responses = [
+        await adapter.land("uav_0"),
+        await adapter.return_home("uav_0"),
+        await adapter.start_mission("uav_0"),
+        await adapter.hold("uav_0"),
+    ]
 
-    assert enable.accepted is False
-    assert enable.action == "enable_offboard"
-    assert "not wired" in enable.message
-    assert disable.accepted is False
-    assert disable.action == "disable_offboard"
-    assert "not wired" in disable.message
+    for response in responses:
+        assert response.accepted is False
+        assert "not running" in response.message
+    with pytest.raises(KeyError):
+        await adapter.hold("uav_unknown")
 
 
 @pytest.mark.anyio
 async def test_ros2_drone_list_is_empty_until_heartbeat(ros2_adapter: Ros2DroneAdapter):
-    adapter = ros2_adapter
-
-    assert await adapter.list_drones() == []
+    assert await ros2_adapter.list_drones() == []
 
 
 @pytest.mark.anyio
@@ -248,6 +306,7 @@ async def test_ros2_shutdown_tears_down_runtime_resources(ros2_adapter: Ros2Dron
     adapter._node = node
     adapter._spin_thread = spin_thread
     adapter._heartbeat_subscription = object()
+    adapter._clients["/uav_0/land"] = object()
     adapter._rclpy = rclpy
 
     adapter.shutdown_ros()
@@ -265,6 +324,7 @@ async def test_ros2_shutdown_tears_down_runtime_resources(ros2_adapter: Ros2Dron
     assert adapter._node is None
     assert adapter._spin_thread is None
     assert adapter._heartbeat_subscription is None
+    assert adapter._clients == {}
     assert adapter._rclpy is None
     assert adapter._loop is None
     assert adapter._loop_thread_id is None
@@ -326,7 +386,7 @@ async def test_ros2_heartbeat_discovers_multiple_drones(ros2_adapter: Ros2DroneA
         heartbeat(
             drone_id="uav_2",
             ros_namespace="/fleet/uav_2",
-            state_label="OFFBOARD_HOLD",
+            state_label="HOLD",
             takeoff_action_path="/explicit/takeoff",
         ),
         now=now,
@@ -334,7 +394,7 @@ async def test_ros2_heartbeat_discovers_multiple_drones(ros2_adapter: Ros2DroneA
 
     statuses = {status.id: status for status in await adapter.list_drones()}
     assert statuses["uav_1"].connected is True
-    assert statuses["uav_2"].state == "OFFBOARD_HOLD"
+    assert statuses["uav_2"].state == "HOLD"
     assert statuses["uav_2"].action_paths["takeoff"] == "/explicit/takeoff"
 
 
@@ -377,10 +437,10 @@ async def test_ros2_heartbeat_stale_removes_and_resume_discovers_again(ros2_adap
     with pytest.raises(KeyError):
         await adapter.get_status("uav_9")
 
-    adapter._status_from_heartbeat(heartbeat(drone_id="uav_9", state_label="HOVER"), now=time.monotonic())
+    adapter._status_from_heartbeat(heartbeat(drone_id="uav_9", state_label="HOLD"), now=time.monotonic())
     resumed = await adapter.get_status("uav_9")
     assert resumed.connected is True
-    assert resumed.state == "HOVER"
+    assert resumed.state == "HOLD"
     assert resumed.last_heartbeat_age_ms is None
 
 
@@ -396,22 +456,22 @@ async def test_ros2_websocket_throttle_keeps_latest_status(monkeypatch, ros2_ada
 
     adapter.subscribe_status(callback)
     monkeypatch.setattr(time, "monotonic", lambda: emit_now)
-    first = adapter._status_from_heartbeat(heartbeat(drone_id="uav_3", state_label="READY"), now=now)
+    first = adapter._status_from_heartbeat(heartbeat(drone_id="uav_3", state_label="IDLE"), now=now)
     assert first is not None
     assert first.last_heartbeat_age_ms is None
     await adapter._emit_status_if_due(first)
 
     emit_now = now + 0.05
-    second = adapter._status_from_heartbeat(heartbeat(drone_id="uav_3", state_label="HOVER"), now=now + 0.20)
+    second = adapter._status_from_heartbeat(heartbeat(drone_id="uav_3", state_label="HOLD"), now=now + 0.20)
     assert second is not None
     assert second.last_heartbeat_age_ms == 200
     await adapter._emit_status_if_due(second)
 
     assert len(emitted) == 1
-    assert emitted[0].state == "READY"
+    assert emitted[0].state == "IDLE"
     assert emitted[0].last_heartbeat_age_ms is None
     stored = await adapter.get_status("uav_3")
-    assert stored.state == "HOVER"
+    assert stored.state == "HOLD"
     assert stored.last_heartbeat_age_ms == 200
 
 
@@ -433,7 +493,7 @@ async def test_ros2_on_heartbeat_processes_registry_on_asyncio_loop(
 
     def publish_from_background_thread():
         producer_thread_ids.append(threading.get_ident())
-        adapter._on_heartbeat(heartbeat(drone_id="uav_threaded", state_label="HOVER"))
+        adapter._on_heartbeat(heartbeat(drone_id="uav_threaded", state_label="HOLD"))
 
     monkeypatch.setattr(adapter, "_status_from_heartbeat", recording_status_from_heartbeat)
 
@@ -444,7 +504,7 @@ async def test_ros2_on_heartbeat_processes_registry_on_asyncio_loop(
 
     assert producer_thread_ids[0] != loop_thread_id
     assert processing_thread_ids == [loop_thread_id]
-    assert status.state == "HOVER"
+    assert status.state == "HOLD"
 
 
 @pytest.mark.anyio
@@ -484,21 +544,3 @@ async def test_ros2_threaded_heartbeats_do_not_race_with_registry_reads(ros2_ada
 
     assert worker_errors == []
     assert set(statuses) == expected_ids
-
-
-@pytest.mark.anyio
-async def test_cancel_with_no_active_action_is_clear_noop(client: AsyncClient):
-    response = await client.post("/api/drones/uav_0/cancel")
-
-    assert response.status_code == 200
-    assert response.json()["accepted"] is False
-    assert response.json()["message"] == "No active action to cancel"
-
-
-@pytest.mark.anyio
-async def test_events_endpoint_returns_events(client: AsyncClient):
-    await client.post("/api/drones/uav_0/connect")
-    response = await client.get("/api/drones/uav_0/events")
-
-    assert response.status_code == 200
-    assert response.json()[0]["message"] == "Connected to mock drone telemetry"

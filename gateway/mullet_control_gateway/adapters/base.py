@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 
-from ..models import ActionResponse, DroneEvent, DroneRemoved, DroneStatus, LandRequest, TakeoffRequest
+from ..models import ActionResponse, DroneEvent, DroneRemoved, DroneStatus, TakeoffRequest
 
 
 StatusCallback = Callable[[DroneStatus | DroneEvent | DroneRemoved], Awaitable[None]]
@@ -31,19 +31,19 @@ class DroneAdapter(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def land(self, drone_id: str, request: LandRequest) -> ActionResponse:
+    async def land(self, drone_id: str) -> ActionResponse:
         raise NotImplementedError
 
     @abstractmethod
-    async def enable_offboard(self, drone_id: str) -> ActionResponse:
+    async def return_home(self, drone_id: str) -> ActionResponse:
         raise NotImplementedError
 
     @abstractmethod
-    async def disable_offboard(self, drone_id: str) -> ActionResponse:
+    async def start_mission(self, drone_id: str) -> ActionResponse:
         raise NotImplementedError
 
     @abstractmethod
-    async def cancel(self, drone_id: str) -> ActionResponse:
+    async def hold(self, drone_id: str) -> ActionResponse:
         raise NotImplementedError
 
     @abstractmethod

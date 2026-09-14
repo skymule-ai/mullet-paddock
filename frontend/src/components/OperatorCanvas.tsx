@@ -1,4 +1,4 @@
-import type { DroneEvent, DroneStatus } from "../features/drones/droneTypes";
+import type { DroneCommand, DroneEvent, DroneStatus } from "../features/drones/droneTypes";
 import { ActionControlCenter } from "./ActionControlCenter";
 import { DroneInfoCard } from "./DroneInfoCard";
 import { EventTimeline } from "./EventTimeline";
@@ -10,25 +10,10 @@ interface OperatorCanvasProps {
   status: DroneStatus | null;
   onConnect: () => void;
   onDisconnect: () => void;
-  onTakeoff: () => void;
-  onEnableOffboard: () => void;
-  onDisableOffboard: () => void;
-  onLand: (emergency: boolean) => void;
-  onCancel: () => void;
+  onCommand: (command: DroneCommand) => void;
 }
 
-export function OperatorCanvas({
-  events,
-  selectedDroneId,
-  status,
-  onConnect,
-  onDisconnect,
-  onTakeoff,
-  onEnableOffboard,
-  onDisableOffboard,
-  onLand,
-  onCancel
-}: OperatorCanvasProps) {
+export function OperatorCanvas({ events, selectedDroneId, status, onConnect, onDisconnect, onCommand }: OperatorCanvasProps) {
   const isConnected = Boolean(status?.connected);
 
   return (
@@ -39,14 +24,7 @@ export function OperatorCanvas({
             <DroneInfoCard connected={isConnected} disabled={!status} status={status} onConnect={onConnect} onDisconnect={onDisconnect} />
           </div>
           <div className="operator-actions-area">
-            <ActionControlCenter
-              status={status}
-              onCancel={onCancel}
-              onDisableOffboard={onDisableOffboard}
-              onEnableOffboard={onEnableOffboard}
-              onLand={onLand}
-              onTakeoff={onTakeoff}
-            />
+            <ActionControlCenter status={status} onCommand={onCommand} />
           </div>
           <div className="operator-events-area">
             <EventTimeline events={events} selectedDroneId={selectedDroneId} />
