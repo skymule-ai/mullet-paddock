@@ -1,0 +1,138 @@
+# CLAUDE.md
+
+Guidance for AI coding sessions working in this repository.
+
+## What this is
+
+`mullet-paddock` (the "Mullet Control Center") is the operator-facing ground station for
+Mullet drones: a FastAPI gateway plus a React/Vite/TypeScript UI. The browser never speaks
+ROS 2 or PX4 directly. Every command travels:
+
+```text
+Browser UI -> FastAPI gateway -> ROS 2 action adapter -> mullet_interfaces actions -> mullet_core -> PX4
+```
+
+Sibling repos in the same workspace:
+
+- `mullet-interfaces` — shared ROS 2 action/msg IDL (`Takeoff`, `Land`, `ReturnHome`;
+  `DroneHeartbeat` msg). `start_mission` and `hold` are `std_srvs/srv/Trigger` services. Vendored into the ROS 2
+  Docker image at `gateway/vendor/mullet_interfaces`. It is the stack's wire contract and
+  the place this repo asks for data it does not have; its `README.md` describes how.
+- `mullet-core` — the C++ PX4 offboard supervisor that publishes the heartbeat this gateway
+  consumes and serves the actions it calls.
+
+**Safety boundary**: the frontend calls semantic gateway endpoints only. Nothing here may
+publish to `/fmu/in/vehicle_command`, `/fmu/in/trajectory_setpoint`, or
+`/fmu/in/offboard_control_mode`. PX4 parameters, calibration, and failsafes are managed
+outside this webapp.
+
+## Architecture
+
+- `gateway/mullet_control_gateway/` — FastAPI app (`main.py`), `routes/` (drones,
+  websocket, health), `models.py` (Pydantic `DroneStatus`/`DroneEvent`/`ActionResponse`),
+  `drone_registry.py`, `websocket_manager.py`, `audit_log.py`, `settings.py`.
+- `gateway/mullet_control_gateway/adapters/` — the swap point. `base.py` defines the
+  `DroneAdapter` protocol; `mock_adapter.py` and `ros2_adapter.py` implement it. Routes talk
+  to the protocol, never to a concrete adapter.
+- `frontend/src/features/drones/` — `droneStore.ts` (state), `droneTypes.ts` (wire types),
+  `droneUtils.ts` (action availability), `stateMachine.ts` (the four-state drone model and
+  the operator's next options).
+- `frontend/src/components/` — operator UI. `StateMachineGraph.tsx` renders the state strip;
+  `ActionControlCenter.tsx` dispatches the five commands (takeoff, start mission, hold, return
+  home, land); `PressHoldButton.tsx` guards Disconnect.
+- `frontend/src/components/DroneMap.tsx` — the MapLibre fleet map used by the dashboard and the
+  mission builder. It subscribes to the zustand store imperatively and redraws markers and
+  trails in one `requestAnimationFrame`, so telemetry never re-renders React. maplibre-gl 6
+  locates its web worker from its own bundle URL, which Vite's bundling breaks: `main.tsx`
+  sets it with `setWorkerUrl(... ?worker&url)` and `vite.config.ts` builds workers as ES
+  modules. Tests mock `maplibre-gl` because jsdom has no WebGL.
+- Pages are picked by the URL hash in `AppShell.tsx` (`#/mission-builder`); there is no router.
+- `docker/`, `configs/`, `Makefile` — dev environments and the example drone config.
+
+## Mock-first
+
+`MULLET_GATEWAY_MODE=mock` is the default and runs with no ROS 2, `rclpy`, `px4_msgs`, PX4,
+or drone packages installed. `mock_adapter.py` scripts a three-drone fleet around PX4 SITL's
+default home through takeoff, mission, hold, return home and land, with moving positions and
+the `can_*` flags computed by core's rules. It is the only way most UI work gets exercised —
+keep its states and flags faithful to what `mullet_core` really publishes, or the UI is
+developed against a fiction.
+
+`ros2_adapter.py` subscribes to `/mullet/heartbeat` and drives discovery from it. Commands
+use `rclpy` `ActionClient`s (takeoff, land, return_home) and `std_srvs/Trigger` clients
+(start_mission, hold) on the paths the heartbeat advertises, cached per path. A command
+returns once `mullet_core` accepts or rejects it; progress arrives through the heartbeat. ROS
+imports are lazy so mock mode never needs them.
+
+## Upstream contract with mullet-core
+
+Two places couple to `mullet-core` and both fail quietly rather than loudly:
+
+- `frontend/src/features/drones/stateMachine.ts` hard-codes `DRONE_STATES`, mirroring the
+  `DroneState` enum in `mullet-core/include/mullet_core/flight/types.hpp` and the labels
+  emitted by `stateName()` in `mullet-core/src/flight/labels.cpp`. A label the drone sends
+  that is missing here makes `isKnownDroneState()` return false and the operator view render
+  "Unknown state" — no error, no log. `droneUtils.ts`, `StateMachineGraph.tsx`, and
+  `mock_adapter.py` all key off the same labels.
+- `_heartbeat_to_status()` in `ros2_adapter.py` reads every heartbeat field through
+  `getattr(heartbeat, name, default)`. A renamed or dropped field silently becomes the
+  default instead of raising. The one loud guard is `EXPECTED_SCHEMA_VERSION`: a heartbeat
+  with another `schema_version` logs a warning and sets the drone's `last_error`.
+
+When `mullet_core` changes its FSM or heartbeat schema, check both. The heartbeat's `can_*`
+capability flags are authoritative for whether a command will be accepted;
+`getActionAvailability()` only ANDs them with `connected`. There are no local fallbacks.
+
+Adding a heartbeat field touches three repos in order: `mullet-interfaces` declares it in the
+`.msg`, `mullet-core` populates it in `buildHeartbeatMessage()` and bumps `schema_version`,
+and this one reads it (`models.py`, `droneTypes.ts`, and whichever component displays it).
+
+That order is also the request path when the UI needs something the heartbeat does not
+carry, or a command no action exposes: propose it against the IDL in `mullet-interfaces`,
+not against `mullet_core` directly. Until core populates or serves it, the field is
+indistinguishable here from one that is always empty — `getattr` returns the default either
+way. Do not build UI on a field until you have confirmed `buildHeartbeatMessage()` assigns
+it.
+
+## Build & test
+
+```bash
+make install          # gateway venv + npm install
+make test             # gateway pytest, then frontend vitest
+make lint             # frontend typecheck (tsc --noEmit)
+make build            # frontend production build
+
+make dev              # docker compose, mock mode
+make ros2-dev         # docker compose, ROS 2 mode (needs .env.ros2)
+make gateway-dev      # uvicorn on :8000
+make frontend-dev     # vite on :5173
+```
+
+Focused runs:
+
+```bash
+cd gateway && .venv/bin/python -m pytest tests/test_drones_api.py
+cd frontend && npm test -- --run src/test/droneUtils.test.ts
+```
+
+Exercising the API by hand (mock mode curl walkthrough, plus the sharp edges that fail quietly):
+README `## Testing`. Bringing up the PX4 SITL simulator in `../mullet_sitl_sim` with one or more
+drones, including the one `mullet_core` process per drone that `run.sh` does not start correctly:
+README `## Running Against Dockerized SITL`.
+
+ROS 2 mode needs `ROS_DOMAIN_ID` in `.env.ros2` to match the drone publisher; the local
+`mullet_sitl_sim` x500 MPPI config uses `42`. The compose file sets
+`FASTDDS_BUILTIN_TRANSPORTS=UDPv4` because Fast DDS shared-memory transport across
+host-networked containers discovers topics but drops heartbeat samples.
+
+## Code style
+
+- Python: 3.11+, `from __future__ import annotations`, PEP 604 unions (`str | None`),
+  Pydantic models for anything crossing the HTTP or WebSocket boundary, `async def` for
+  adapter methods. Private helpers take a leading underscore.
+- TypeScript: strict mode, `type`-only imports for types, `as const` arrays with derived
+  union types (see `DRONE_STATES`) so a bad label fails the build rather than at runtime.
+  Prefer exhaustive `switch` on those unions over `if` chains with a default.
+- Keep the adapter protocol in `base.py` as the only contract routes depend on. New drone
+  capability means a protocol method plus both implementations, not a route branching on
+  gateway mode.

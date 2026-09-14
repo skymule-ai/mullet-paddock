@@ -1,50 +1,34 @@
-import { Ban, PlaneLanding, PlaneTakeoff, ShieldAlert, WandSparkles } from "lucide-react";
+import { Home, Pause, PlaneLanding, PlaneTakeoff, Play, ShieldAlert } from "lucide-react";
+import type { ReactNode } from "react";
 
-import type { DroneStatus } from "../features/drones/droneTypes";
+import type { ActionAvailability, DroneCommand, DroneStatus } from "../features/drones/droneTypes";
 import { getActionAvailability } from "../features/drones/droneUtils";
-import { PressHoldButton } from "./PressHoldButton";
 
 interface ActionControlCenterProps {
   status: DroneStatus | null;
-  onTakeoff: () => void;
-  onEnableOffboard: () => void;
-  onDisableOffboard: () => void;
-  onLand: (emergency: boolean) => void;
-  onCancel: () => void;
+  onCommand: (command: DroneCommand) => void;
 }
 
-export function ActionControlCenter({ status, onTakeoff, onEnableOffboard, onDisableOffboard, onLand, onCancel }: ActionControlCenterProps) {
+interface CommandButton {
+  command: DroneCommand;
+  label: string;
+  icon: ReactNode;
+  enabled: (availability: ActionAvailability) => boolean;
+  className?: string;
+}
+
+const BUTTONS: CommandButton[] = [
+  { command: "takeoff", label: "Takeoff", icon: <PlaneTakeoff size={17} />, enabled: (a) => a.canTakeoff },
+  { command: "start_mission", label: "Start mission", icon: <Play size={17} />, enabled: (a) => a.canStartMission },
+  { command: "hold", label: "Hold", icon: <Pause size={17} />, enabled: (a) => a.canHold },
+  { command: "return_home", label: "Return home", icon: <Home size={17} />, enabled: (a) => a.canReturnHome },
+  // The only land command: whatever the drone is doing, this brings it down.
+  { command: "land", label: "Land", icon: <PlaneLanding size={17} />, enabled: (a) => a.canLand, className: "emergency" }
+];
+
+export function ActionControlCenter({ status, onCommand }: ActionControlCenterProps) {
   const availability = getActionAvailability(status);
-  const showLandAction = Boolean(availability.canLand || status?.active_action === "land" || status?.state === "LANDING" || status?.state === "HOVER");
-  const showDisableOffboardAction = Boolean(availability.canDisableOffboard || status?.offboard);
-  const flightAction = showLandAction
-    ? {
-        disabled: !availability.canLand,
-        icon: <PlaneLanding size={17} />,
-        label: "Land",
-        onClick: () => onLand(false),
-        reason: availability.landReason
-      }
-    : {
-        disabled: !availability.canTakeoff,
-        icon: <PlaneTakeoff size={17} />,
-        label: "Takeoff",
-        onClick: onTakeoff,
-        reason: availability.takeoffReason
-      };
-  const offboardAction = showDisableOffboardAction
-    ? {
-        disabled: !availability.canDisableOffboard,
-        label: "Disable Offboard",
-        onClick: onDisableOffboard,
-        reason: availability.disableOffboardReason
-      }
-    : {
-        disabled: !availability.canEnableOffboard,
-        label: "Enable Offboard",
-        onClick: onEnableOffboard,
-        reason: availability.enableOffboardReason
-      };
+  const disabledReason = availability.blockedReason ?? `Not available in ${status?.state ?? "this state"}`;
 
   return (
     <section className="panel action-control-center" aria-label="Action control center">
@@ -54,63 +38,23 @@ export function ActionControlCenter({ status, onTakeoff, onEnableOffboard, onDis
       </div>
 
       <div className="action-grid">
-        <button
-          className="action-button control-action"
-          disabled={flightAction.disabled}
-          onClick={flightAction.onClick}
-          title={flightAction.reason}
-          aria-label={flightAction.disabled ? `${flightAction.label} disabled. ${flightAction.reason}` : flightAction.label}
-          type="button"
-        >
-          {flightAction.icon}
-          {flightAction.label}
-        </button>
-        <button
-          className="action-button control-action"
-          disabled={offboardAction.disabled}
-          onClick={offboardAction.onClick}
-          title={offboardAction.reason}
-          aria-label={offboardAction.disabled ? `${offboardAction.label} disabled. ${offboardAction.reason}` : offboardAction.label}
-          type="button"
-        >
-          <WandSparkles className="action-icon" />
-          {offboardAction.label}
-        </button>
-        <PressHoldButton
-          armedAriaLabel="Hold for 2 seconds to send Emergency Land"
-          armedChildren={
-            <>
-              <ShieldAlert size={17} />
-              Hold Emergency Land
-            </>
-          }
-          armedTitle="Hold for 2 seconds to send emergency land"
-          className="action-button control-action emergency"
-          disabled={!availability.canEmergencyLand}
-          holdMs={2000}
-          onComplete={() => onLand(true)}
-          requireArm
-          title={availability.emergencyLandReason ?? "Hold for 2 seconds to send emergency land"}
-          aria-label={
-            availability.canEmergencyLand
-              ? "Emergency Land"
-              : `Emergency Land disabled. ${availability.emergencyLandReason}`
-          }
-        >
-          <ShieldAlert size={17} />
-          Emergency Land
-        </PressHoldButton>
-        <button
-          className="action-button control-action"
-          disabled={!availability.canCancel}
-          onClick={onCancel}
-          title={availability.cancelReason ?? "Cancel the active action"}
-          aria-label={availability.canCancel ? "Cancel active action" : `Cancel disabled. ${availability.cancelReason}`}
-          type="button"
-        >
-          <Ban size={17} />
-          Cancel
-        </button>
+        {BUTTONS.map(({ command, label, icon, enabled, className }) => {
+          const disabled = !enabled(availability);
+          return (
+            <button
+              key={command}
+              className={`action-button control-action ${className ?? ""}`}
+              disabled={disabled}
+              onClick={() => onCommand(command)}
+              title={disabled ? disabledReason : label}
+              aria-label={disabled ? `${label} disabled. ${disabledReason}` : label}
+              type="button"
+            >
+              {icon}
+              {label}
+            </button>
+          );
+        })}
       </div>
     </section>
   );

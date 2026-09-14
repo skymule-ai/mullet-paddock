@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 
 from ..adapters.base import DroneAdapter
-from ..models import ActionResponse, DroneEvent, DroneStatus, LandRequest, TakeoffRequest
+from ..models import ActionResponse, DroneEvent, DroneStatus, TakeoffRequest
 
 router = APIRouter(prefix="/api/drones", tags=["drones"])
 
@@ -54,33 +54,33 @@ async def takeoff_drone(drone_id: str, payload: TakeoffRequest, request: Request
 
 
 @router.post("/{drone_id}/land", response_model=ActionResponse)
-async def land_drone(drone_id: str, payload: LandRequest, request: Request) -> ActionResponse:
+async def land_drone(drone_id: str, request: Request) -> ActionResponse:
     try:
-        return await adapter_from(request).land(drone_id, payload)
+        return await adapter_from(request).land(drone_id)
     except KeyError as exc:
         raise not_found(drone_id) from exc
 
 
-@router.post("/{drone_id}/enable-offboard", response_model=ActionResponse)
-async def enable_offboard(drone_id: str, request: Request) -> ActionResponse:
+@router.post("/{drone_id}/return-home", response_model=ActionResponse)
+async def return_home(drone_id: str, request: Request) -> ActionResponse:
     try:
-        return await adapter_from(request).enable_offboard(drone_id)
+        return await adapter_from(request).return_home(drone_id)
     except KeyError as exc:
         raise not_found(drone_id) from exc
 
 
-@router.post("/{drone_id}/disable-offboard", response_model=ActionResponse)
-async def disable_offboard(drone_id: str, request: Request) -> ActionResponse:
+@router.post("/{drone_id}/start-mission", response_model=ActionResponse)
+async def start_mission(drone_id: str, request: Request) -> ActionResponse:
     try:
-        return await adapter_from(request).disable_offboard(drone_id)
+        return await adapter_from(request).start_mission(drone_id)
     except KeyError as exc:
         raise not_found(drone_id) from exc
 
 
-@router.post("/{drone_id}/cancel", response_model=ActionResponse)
-async def cancel_drone(drone_id: str, request: Request) -> ActionResponse:
+@router.post("/{drone_id}/hold", response_model=ActionResponse)
+async def hold(drone_id: str, request: Request) -> ActionResponse:
     try:
-        return await adapter_from(request).cancel(drone_id)
+        return await adapter_from(request).hold(drone_id)
     except KeyError as exc:
         raise not_found(drone_id) from exc
 

@@ -1,19 +1,27 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from ..audit_log import AuditLog
-from ..models import ActionResponse, DroneEvent, DroneRemoved, DroneStatus, LandRequest, TakeoffRequest
+from ..models import ActionResponse, DroneEvent, DroneRemoved, DroneStatus, TakeoffRequest
 from ..settings import Settings
 from .base import DroneAdapter, StatusCallback
 
 STALE_AFTER_S = 1.0
 BROADCAST_PERIOD_S = 0.2
 ROS_SHUTDOWN_JOIN_TIMEOUT_S = 1.0
+COMMAND_TIMEOUT_S = 3.0
+# The DroneHeartbeat schema this gateway reads. mullet_core bumps it on any .msg change, and
+# fields read through getattr() would otherwise go silently empty.
+EXPECTED_SCHEMA_VERSION = 3
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -37,6 +45,8 @@ class Ros2DroneAdapter(DroneAdapter):
         self._callbacks: list[StatusCallback] = []
         self._audit_log = AuditLog()
         self._registry: dict[str, DroneRegistryEntry] = {}
+        self._clients: dict[str, Any] = {}
+        self._schema_warned: set[str] = set()
         self._rclpy = None
         self._node = None
         self._heartbeat_subscription = None
@@ -104,6 +114,7 @@ class Ros2DroneAdapter(DroneAdapter):
                 remove_node(node)
 
         self._heartbeat_subscription = None
+        self._clients.clear()  # Destroyed with the node.
 
         if node is not None:
             destroy_node = getattr(node, "destroy_node", None)
@@ -138,7 +149,7 @@ class Ros2DroneAdapter(DroneAdapter):
             accepted=True,
             drone_id=drone_id,
             action="connect",
-            message="ROS 2 monitoring requested; action server checks are not implemented yet",
+            message="ROS 2 monitoring requested",
         )
 
     async def disconnect(self, drone_id: str) -> ActionResponse:
@@ -153,54 +164,21 @@ class Ros2DroneAdapter(DroneAdapter):
         )
 
     async def takeoff(self, drone_id: str, request: TakeoffRequest) -> ActionResponse:
-        self._ensure_async_runtime()
-        self._require_status(drone_id)
-        return ActionResponse(
-            accepted=False,
-            drone_id=drone_id,
-            action="takeoff",
-            message="ROS 2 takeoff action client is not wired in this milestone",
+        return await self._send_goal(
+            drone_id, "takeoff", "Takeoff", altitude_m=float(request.altitude_m), yaw_rad=0.0, use_current_yaw=True
         )
 
-    async def land(self, drone_id: str, request: LandRequest) -> ActionResponse:
-        self._ensure_async_runtime()
-        self._require_status(drone_id)
-        return ActionResponse(
-            accepted=False,
-            drone_id=drone_id,
-            action="land",
-            message="ROS 2 land action client is not wired in this milestone",
-        )
+    async def land(self, drone_id: str) -> ActionResponse:
+        return await self._send_goal(drone_id, "land", "Land")
 
-    async def enable_offboard(self, drone_id: str) -> ActionResponse:
-        self._ensure_async_runtime()
-        self._require_status(drone_id)
-        return ActionResponse(
-            accepted=False,
-            drone_id=drone_id,
-            action="enable_offboard",
-            message="ROS 2 enable_offboard action client is not wired in this milestone",
-        )
+    async def return_home(self, drone_id: str) -> ActionResponse:
+        return await self._send_goal(drone_id, "return_home", "ReturnHome")
 
-    async def disable_offboard(self, drone_id: str) -> ActionResponse:
-        self._ensure_async_runtime()
-        self._require_status(drone_id)
-        return ActionResponse(
-            accepted=False,
-            drone_id=drone_id,
-            action="disable_offboard",
-            message="ROS 2 disable_offboard action client is not wired in this milestone",
-        )
+    async def start_mission(self, drone_id: str) -> ActionResponse:
+        return await self._call_trigger(drone_id, "start_mission")
 
-    async def cancel(self, drone_id: str) -> ActionResponse:
-        self._ensure_async_runtime()
-        self._require_status(drone_id)
-        return ActionResponse(
-            accepted=False,
-            drone_id=drone_id,
-            action="cancel",
-            message="ROS 2 cancel action client is not wired in this milestone",
-        )
+    async def hold(self, drone_id: str) -> ActionResponse:
+        return await self._call_trigger(drone_id, "hold")
 
     async def get_events(self, drone_id: str) -> list[DroneEvent]:
         self._ensure_async_runtime()
@@ -209,6 +187,90 @@ class Ros2DroneAdapter(DroneAdapter):
 
     def subscribe_status(self, callback: StatusCallback) -> None:
         self._callbacks.append(callback)
+
+    async def _send_goal(self, drone_id: str, command: str, type_name: str, **goal_fields: Any) -> ActionResponse:
+        """Sends a mullet_interfaces action goal and returns once mullet_core accepts or rejects
+        it; progress after that arrives through the heartbeat."""
+        path = self._command_path(drone_id, command)
+        if isinstance(path, ActionResponse):
+            return path
+        from rclpy.action import ActionClient  # type: ignore[import-not-found]
+        from mullet_interfaces import action as mullet_actions  # type: ignore[import-not-found]
+
+        action_type = getattr(mullet_actions, type_name)
+        client = self._client(path, lambda: ActionClient(self._node, action_type, path))
+        if not client.server_is_ready():
+            return self._reject(drone_id, command, f"{path} is not available")
+        try:
+            goal_handle = await self._await_ros(client.send_goal_async(action_type.Goal(**goal_fields)))
+        except asyncio.TimeoutError:
+            return self._reject(drone_id, command, f"{path} did not answer within {COMMAND_TIMEOUT_S:.0f} s")
+        if not goal_handle.accepted:
+            return self._reject(drone_id, command, f"mullet_core rejected {command}; its log has the reason")
+        return ActionResponse(
+            accepted=True,
+            drone_id=drone_id,
+            action=command,
+            message=f"{command} accepted",
+            goal_id=bytes(goal_handle.goal_id.uuid).hex(),
+        )
+
+    async def _call_trigger(self, drone_id: str, command: str) -> ActionResponse:
+        """Calls one of mullet_core's std_srvs/Trigger services; its message is the reject reason."""
+        path = self._command_path(drone_id, command)
+        if isinstance(path, ActionResponse):
+            return path
+        from std_srvs.srv import Trigger  # type: ignore[import-not-found]
+
+        client = self._client(path, lambda: self._node.create_client(Trigger, path))
+        if not client.service_is_ready():
+            return self._reject(drone_id, command, f"{path} is not available")
+        try:
+            response = await self._await_ros(client.call_async(Trigger.Request()))
+        except asyncio.TimeoutError:
+            return self._reject(drone_id, command, f"{path} did not answer within {COMMAND_TIMEOUT_S:.0f} s")
+        return ActionResponse(
+            accepted=bool(response.success), drone_id=drone_id, action=command, message=str(response.message)
+        )
+
+    def _command_path(self, drone_id: str, command: str) -> str | ActionResponse:
+        """The drone's advertised path for `command`, or the rejection to return instead."""
+        self._ensure_async_runtime()
+        status = self._require_status(drone_id)
+        if self._node is None:
+            return self._reject(drone_id, command, "ROS 2 is not running in this gateway")
+        path = status.action_paths.get(command, "")
+        if not path:
+            return self._reject(drone_id, command, f"{drone_id} does not advertise {command}")
+        return path
+
+    def _client(self, path: str, create: Callable[[], Any]) -> Any:
+        # One client per path for the gateway's lifetime: one per request would leak DDS entities.
+        if path not in self._clients:
+            self._clients[path] = create()
+        return self._clients[path]
+
+    @staticmethod
+    async def _await_ros(ros_future: Any) -> Any:
+        """Awaits an rclpy future, which completes on the spin thread, from the asyncio loop."""
+        loop = asyncio.get_running_loop()
+        result: asyncio.Future = loop.create_future()
+
+        def settle(done: Any) -> None:
+            if result.done():
+                return
+            exception = done.exception()
+            if exception is not None:
+                result.set_exception(exception)
+            else:
+                result.set_result(done.result())
+
+        ros_future.add_done_callback(lambda done: loop.call_soon_threadsafe(settle, done))
+        return await asyncio.wait_for(result, COMMAND_TIMEOUT_S)
+
+    @staticmethod
+    def _reject(drone_id: str, command: str, message: str) -> ActionResponse:
+        return ActionResponse(accepted=False, drone_id=drone_id, action=command, message=message)
 
     def _ensure_async_runtime(self) -> None:
         try:
@@ -276,15 +338,22 @@ class Ros2DroneAdapter(DroneAdapter):
     ) -> DroneStatus:
         drone_id = str(heartbeat.drone_id)
         local_position_valid = bool(getattr(heartbeat, "local_position_valid", False))
+        global_position_valid = bool(getattr(heartbeat, "global_position_valid", False))
+        last_error = previous.last_error if previous is not None else None
+        schema_version = int(getattr(heartbeat, "schema_version", 0))
+        if schema_version != EXPECTED_SCHEMA_VERSION:
+            last_error = f"Heartbeat schema_version {schema_version}; this gateway reads {EXPECTED_SCHEMA_VERSION}"
+            if drone_id not in self._schema_warned:
+                self._schema_warned.add(drone_id)
+                logger.warning("%s: %s", drone_id, last_error)
         action_paths = {
             "takeoff": str(getattr(heartbeat, "takeoff_action_path", "")),
             "land": str(getattr(heartbeat, "land_action_path", "")),
-            "enable_offboard": str(getattr(heartbeat, "enable_offboard_action_path", "")),
-            "disable_offboard": str(getattr(heartbeat, "disable_offboard_action_path", "")),
-            "arm": str(getattr(heartbeat, "arm_action_path", "")),
-            "disarm": str(getattr(heartbeat, "disarm_action_path", "")),
+            "return_home": str(getattr(heartbeat, "return_home_action_path", "")),
+            "start_mission": str(getattr(heartbeat, "start_mission_service_path", "")),
+            "hold": str(getattr(heartbeat, "hold_service_path", "")),
         }
-        status = DroneStatus(
+        return DroneStatus(
             id=drone_id,
             namespace=str(getattr(heartbeat, "ros_namespace", "")) or f"/{drone_id}",
             connected=True,
@@ -295,36 +364,29 @@ class Ros2DroneAdapter(DroneAdapter):
             local_position_valid=local_position_valid,
             command_stream_active=bool(getattr(heartbeat, "command_stream_valid", False)),
             active_action=str(getattr(heartbeat, "active_action", "")) or None,
-            can_cancel_action=bool(getattr(heartbeat, "active_action_cancelable", False)),
-            takeoff_goal_active=bool(getattr(heartbeat, "takeoff_active", False)),
-            land_goal_active=bool(getattr(heartbeat, "land_active", False)),
-            enable_offboard_goal_active=bool(getattr(heartbeat, "enable_offboard_active", False)),
-            disable_offboard_goal_active=bool(getattr(heartbeat, "disable_offboard_active", False)),
-            arm_goal_active=bool(getattr(heartbeat, "arm_active", False)),
-            disarm_goal_active=bool(getattr(heartbeat, "disarm_active", False)),
-            runtime_mode=str(getattr(heartbeat, "runtime_mode", "")) or None,
             has_vehicle_status=bool(getattr(heartbeat, "has_vehicle_status", False)),
             has_local_position=bool(getattr(heartbeat, "has_local_position", False)),
             has_land_detected=bool(getattr(heartbeat, "has_land_detected", False)),
             action_paths=action_paths,
             can_takeoff=bool(getattr(heartbeat, "can_takeoff", False)),
             can_land=bool(getattr(heartbeat, "can_land", False)),
-            can_enable_offboard=bool(getattr(heartbeat, "can_enable_offboard", False)),
-            can_disable_offboard=bool(getattr(heartbeat, "can_disable_offboard", False)),
-            can_arm=bool(getattr(heartbeat, "can_arm", False)),
-            can_disarm=bool(getattr(heartbeat, "can_disarm", False)),
-            can_emergency_land=bool(getattr(heartbeat, "can_emergency_land", False)),
+            can_return_home=bool(getattr(heartbeat, "can_return_home", False)),
+            can_start_mission=bool(getattr(heartbeat, "can_start_mission", False)),
+            can_hold=bool(getattr(heartbeat, "can_hold", False)),
             x=float(getattr(heartbeat, "x", 0.0)) if local_position_valid else None,
             y=float(getattr(heartbeat, "y", 0.0)) if local_position_valid else None,
             z=float(getattr(heartbeat, "z", 0.0)) if local_position_valid else None,
             yaw=float(getattr(heartbeat, "yaw", 0.0)) if local_position_valid else None,
+            global_position_valid=global_position_valid,
+            lat=float(getattr(heartbeat, "lat", 0.0)) if global_position_valid else None,
+            lon=float(getattr(heartbeat, "lon", 0.0)) if global_position_valid else None,
+            alt=float(getattr(heartbeat, "alt", 0.0)) if global_position_valid else None,
             px4_nav_state=str(getattr(heartbeat, "px4_nav_state_label", "")) or None,
             px4_arming_state=str(getattr(heartbeat, "px4_arming_state_label", "")) or None,
             last_event=previous.last_event if previous is not None else "Heartbeat received",
-            last_error=previous.last_error if previous is not None else None,
+            last_error=last_error,
             last_heartbeat_age_ms=heartbeat_interval_ms,
         )
-        return status
 
     def _remove_stale_drones(self, now: float | None = None) -> list[DroneRemoved]:
         self._assert_registry_owner()
