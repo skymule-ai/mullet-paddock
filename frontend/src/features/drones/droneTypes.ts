@@ -5,6 +5,23 @@ export type ActiveAction = "takeoff" | "land" | "return_home" | null;
 // Operator commands; each maps to one gateway route and one mullet_core action or service.
 export type DroneCommand = "takeoff" | "land" | "return_home" | "start_mission" | "hold";
 
+// A mission framework on one drone, from its MissionStatus. Only READY or PAUSED may start.
+export type MissionState = "SELF_TEST" | "EMPTY" | "PREPARING" | "READY" | "RUNNING" | "PAUSED" | "DONE" | "FAULT";
+
+export interface MissionFramework {
+  framework: string;
+  spec_schema: string;
+  load_service_path: string;
+  mission_id: string;
+  state: MissionState | string;
+  detail: string;
+  progress: number;
+  // One "<check>: ok" or "<check>: FAIL <reason>" per preflight check, in run order.
+  preflight: string[];
+  device: string;
+  step_ms_p99: number;
+}
+
 export interface DroneStatus {
   id: string;
   namespace: string;
@@ -38,6 +55,7 @@ export interface DroneStatus {
   last_event: string | null;
   last_error: string | null;
   last_heartbeat_age_ms: number | null;
+  missions?: MissionFramework[];
 }
 
 export interface DroneEvent {
