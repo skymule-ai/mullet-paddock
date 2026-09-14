@@ -1,6 +1,21 @@
-import type { DroneStatus } from "../features/drones/droneTypes";
+import type { DroneStatus, MissionFramework } from "../features/drones/droneTypes";
 
-// A connected drone holding 2 m above PX4 SITL's default home, with mullet_core's HOLD flags.
+// An ergodic mission that passed its preflight and waits for start_mission.
+export const readyMission: MissionFramework = {
+  framework: "ergodic",
+  spec_schema: "ergodic/1",
+  load_service_path: "/uav_0/mission/ergodic/load",
+  mission_id: "field-a",
+  state: "READY",
+  detail: "'field-a' ready; start_mission flies it",
+  progress: 0,
+  preflight: ["spec: ok", "device: ok gpu p99 13.5 ms (deadline 16.0 ms)", "dry_run: ok (20 s)"],
+  device: "gpu",
+  step_ms_p99: 13.5
+};
+
+// A connected drone holding 2 m above PX4 SITL's default home, with mullet_core's HOLD flags
+// and a READY mission.
 export const baseStatus: DroneStatus = {
   id: "uav_0",
   namespace: "/uav_0",
@@ -29,7 +44,8 @@ export const baseStatus: DroneStatus = {
   px4_arming_state: "ARMED",
   last_event: null,
   last_error: null,
-  last_heartbeat_age_ms: 25
+  last_heartbeat_age_ms: 25,
+  missions: [readyMission]
 };
 
 // The same drone on the ground in IDLE, ready for takeoff.

@@ -1448,6 +1448,70 @@ button {
   gap: 0.4rem;
 }
 
+.mission-builder-section select,
+.mission-spec {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 0.45rem 0.6rem;
+  background: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.mission-spec {
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.mission-spec-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: fit-content;
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mission-state {
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+}
+
+.mission-detail,
+.mission-result {
+  margin: 0;
+  color: #475569;
+  font-size: 0.8rem;
+}
+
+.mission-preflight {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.78rem;
+}
+
+.mission-preflight li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.mission-preflight .ok,
+.mission-result.ok {
+  color: #15803d;
+}
+
+.mission-preflight .fail,
+.mission-result.fail {
+  color: #b91c1c;
+}
+
 .topbar-link {
   min-height: 36px;
   padding: 0 0.75rem;

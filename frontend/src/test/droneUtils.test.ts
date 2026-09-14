@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { buildWebSocketUrl, formatHeartbeatAge, getActionAvailability } from "../features/drones/droneUtils";
+import { buildWebSocketUrl, formatHeartbeatAge, getActionAvailability, hasStartableMission } from "../features/drones/droneUtils";
 import { DRONE_STATE_NODES, DRONE_STATES, getPossibleNextItems, getStateNode } from "../features/drones/stateMachine";
-import { baseStatus, idleStatus } from "./fixtures";
+import { baseStatus, idleStatus, readyMission } from "./fixtures";
 
 describe("drone utilities", () => {
   it("formats heartbeat age", () => {
@@ -21,6 +21,14 @@ describe("drone utilities", () => {
       blockedReason: undefined
     });
     expect(getActionAvailability(idleStatus)).toMatchObject({ canTakeoff: true, canLand: false });
+  });
+
+  it("starts a mission only when a framework has one READY or PAUSED", () => {
+    const empty = { ...baseStatus, missions: [{ ...readyMission, state: "EMPTY" }] };
+    expect(getActionAvailability(empty).canStartMission).toBe(false);
+    expect(getActionAvailability({ ...baseStatus, missions: undefined }).canStartMission).toBe(false);
+    expect(hasStartableMission({ ...baseStatus, missions: [{ ...readyMission, state: "PAUSED" }] })).toBe(true);
+    expect(hasStartableMission({ ...baseStatus, missions: [{ ...readyMission, state: "FAULT" }] })).toBe(false);
   });
 
   it("gates every command on a selected, connected drone", () => {
