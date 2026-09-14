@@ -1,14 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
-import { Command } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { Command, Route } from "lucide-react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { gatewayClient } from "../api/client";
 import { connectGatewaySocket } from "../api/websocket";
 import { useDroneStore } from "../features/drones/droneStore";
-import type { ActionResponse } from "../features/drones/droneTypes";
+import type { ActionResponse, DroneCommand } from "../features/drones/droneTypes";
 import { ConnectionBar } from "./ConnectionBar";
 import { ControlSplitView } from "./ControlSplitView";
 import { DroneList } from "./DroneList";
+import { MissionBuilder } from "./MissionBuilder";
+
+const TAKEOFF_ALTITUDE_M = 2.0;
+const MISSION_BUILDER_ROUTE = "#/mission-builder";
+
+// Two pages need no router: the URL hash picks the page, and links, back button and deep links
+// all work natively.
+function subscribeToHash(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
 
 export function AppShell() {
   const {
@@ -21,10 +32,10 @@ export function AppShell() {
     setInitialDrones,
     selectDrone,
     setWebSocketConnected,
-    ingestMessage,
-    setLastActionResponse
+    ingestMessage
   } = useDroneStore();
 
+  const onMissionBuilder = useSyncExternalStore(subscribeToHash, () => window.location.hash) === MISSION_BUILDER_ROUTE;
   const healthQuery = useQuery({ queryKey: ["health"], queryFn: gatewayClient.health });
   const dronesQuery = useQuery({ queryKey: ["drones"], queryFn: gatewayClient.listDrones });
 
@@ -48,9 +59,27 @@ export function AppShell() {
   const selectedDrone = selectedDroneId ? drones[selectedDroneId] ?? null : null;
   const gatewayOnline = Boolean(healthQuery.data?.ok) && !healthQuery.isError;
 
+  // A rejected command would otherwise vanish silently; show it on the event timeline.
   async function runAction(action: () => Promise<ActionResponse>) {
     const response = await action();
-    setLastActionResponse(response);
+    if (response.accepted) return;
+    ingestMessage({
+      type: "drone_event",
+      data: {
+        id: `rejected-${Date.now()}`,
+        drone_id: response.drone_id,
+        timestamp: new Date().toISOString(),
+        severity: "warning",
+        source: "gateway",
+        message: `${response.action} rejected: ${response.message}`
+      }
+    });
+  }
+
+  function onCommand(command: DroneCommand) {
+    if (!selectedDrone) return;
+    const takeoff = command === "takeoff" ? { altitude_m: TAKEOFF_ALTITUDE_M } : undefined;
+    void runAction(() => gatewayClient.command(selectedDrone.id, command, takeoff));
   }
 
   return (
@@ -67,33 +96,33 @@ export function AppShell() {
             </div>
           </div>
         </div>
-        <ConnectionBar gateway={gateway} websocketConnected={websocketConnected} lastUpdateAt={lastUpdateAt} online={gatewayOnline} />
+        <div className="flex items-center gap-3">
+          {!onMissionBuilder && (
+            <a className="action-button topbar-link" href={MISSION_BUILDER_ROUTE}>
+              <Route size={16} />
+              Mission builder
+            </a>
+          )}
+          <ConnectionBar gateway={gateway} websocketConnected={websocketConnected} lastUpdateAt={lastUpdateAt} online={gatewayOnline} />
+        </div>
       </header>
 
-      <main className="workspace">
-        <DroneList drones={droneList} selectedDroneId={selectedDroneId} onSelect={selectDrone} />
+      {onMissionBuilder ? (
+        <MissionBuilder />
+      ) : (
+        <main className="workspace">
+          <DroneList drones={droneList} selectedDroneId={selectedDroneId} onSelect={selectDrone} />
 
-        <ControlSplitView
-          events={events}
-          selectedDroneId={selectedDroneId}
-          status={selectedDrone}
-          onConnect={() => selectedDrone && runAction(() => gatewayClient.connect(selectedDrone.id))}
-          onDisconnect={() => selectedDrone && runAction(() => gatewayClient.disconnect(selectedDrone.id))}
-          onTakeoff={() => selectedDrone && runAction(() => gatewayClient.takeoff(selectedDrone.id, { altitude_m: 2.0 }))}
-          onEnableOffboard={() => selectedDrone && runAction(() => gatewayClient.enableOffboard(selectedDrone.id))}
-          onDisableOffboard={() => selectedDrone && runAction(() => gatewayClient.disableOffboard(selectedDrone.id))}
-          onLand={(emergency) =>
-            selectedDrone &&
-            runAction(() =>
-              gatewayClient.land(selectedDrone.id, {
-                reason: emergency ? "operator_emergency" : "operator_request",
-                emergency
-              })
-            )
-          }
-          onCancel={() => selectedDrone && runAction(() => gatewayClient.cancel(selectedDrone.id))}
-        />
-      </main>
+          <ControlSplitView
+            events={events}
+            selectedDroneId={selectedDroneId}
+            status={selectedDrone}
+            onConnect={() => selectedDrone && runAction(() => gatewayClient.connect(selectedDrone.id))}
+            onDisconnect={() => selectedDrone && runAction(() => gatewayClient.disconnect(selectedDrone.id))}
+            onCommand={onCommand}
+          />
+        </main>
+      )}
     </div>
   );
 }

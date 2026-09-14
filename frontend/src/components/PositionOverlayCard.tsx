@@ -23,8 +23,8 @@ export function PositionOverlayCard({ status }: PositionOverlayCardProps) {
         <span className={status?.local_position_valid ? "position-valid" : "position-invalid"}>
           Local position {status?.local_position_valid ? "valid" : "invalid"}
         </span>
-        <span>Latitude n/a</span>
-        <span>Longitude n/a</span>
+        <span>Lat {fmtDegrees(status?.global_position_valid ? status.lat : null)}</span>
+        <span>Lon {fmtDegrees(status?.global_position_valid ? status.lon : null)}</span>
       </div>
     </section>
   );
@@ -41,4 +41,8 @@ function PositionMetric({ label, value }: { label: string; value: string }) {
 
 function fmt(value: number | null): string {
   return value === null ? "n/a" : value.toFixed(1);
+}
+
+function fmtDegrees(value: number | null): string {
+  return value === null ? "n/a" : value.toFixed(6);
 }

@@ -9,21 +9,12 @@ from pydantic import BaseModel, Field
 
 Severity = Literal["debug", "info", "warning", "error"]
 GatewayMessageType = Literal["drone_status", "drone_event", "drone_removed", "gateway_status", "error"]
-ActiveAction = Literal["takeoff", "land", "enable_offboard", "disable_offboard", "arm", "disarm"] | None
+# Which transition mullet_core is running while its state is TRANSITION.
+ActiveAction = Literal["takeoff", "land", "return_home"] | None
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-class DroneSummary(BaseModel):
-    id: str
-    namespace: str
-    connected: bool
-    state: str
-    armed: bool
-    offboard: bool
-    last_heartbeat_age_ms: int | None = None
 
 
 class DroneStatus(BaseModel):
@@ -37,33 +28,23 @@ class DroneStatus(BaseModel):
     local_position_valid: bool
     command_stream_active: bool
     active_action: ActiveAction = None
-    active_goal_id: str | None = None
-    action_phase: str | None = None
-    action_feedback: str | None = None
-    action_started_at: str | None = None
-    can_cancel_action: bool = False
-    takeoff_goal_active: bool = False
-    land_goal_active: bool = False
-    enable_offboard_goal_active: bool = False
-    disable_offboard_goal_active: bool = False
-    arm_goal_active: bool = False
-    disarm_goal_active: bool = False
-    runtime_mode: str | None = None
     has_vehicle_status: bool = False
     has_local_position: bool = False
     has_land_detected: bool = False
     action_paths: dict[str, str] = Field(default_factory=dict)
-    can_takeoff: bool | None = None
-    can_land: bool | None = None
-    can_enable_offboard: bool | None = None
-    can_disable_offboard: bool | None = None
-    can_arm: bool | None = None
-    can_disarm: bool | None = None
-    can_emergency_land: bool | None = None
+    can_takeoff: bool = False
+    can_land: bool = False
+    can_return_home: bool = False
+    can_start_mission: bool = False
+    can_hold: bool = False
     x: float | None = None
     y: float | None = None
     z: float | None = None
     yaw: float | None = None
+    global_position_valid: bool = False
+    lat: float | None = None
+    lon: float | None = None
+    alt: float | None = None
     px4_nav_state: str | None = None
     px4_arming_state: str | None = None
     last_event: str | None = None
@@ -87,12 +68,6 @@ class DroneRemoved(BaseModel):
 
 class TakeoffRequest(BaseModel):
     altitude_m: float = 2.0
-    timeout_s: float | None = None
-
-
-class LandRequest(BaseModel):
-    reason: str = "operator_request"
-    emergency: bool = False
 
 
 class ActionResponse(BaseModel):

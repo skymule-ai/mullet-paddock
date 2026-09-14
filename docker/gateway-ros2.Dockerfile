@@ -18,7 +18,7 @@ RUN test -f /ros_ws/src/mullet_interfaces/package.xml \
     && . /opt/ros/humble/setup.sh \
     && colcon build --packages-select mullet_interfaces \
     && rm -rf /ros_ws/src/mullet_interfaces/.git \
-    && bash -lc "source /opt/ros/humble/setup.bash && source /ros_ws/install/setup.bash && python3 -c 'from mullet_interfaces.msg import DroneHeartbeat; from mullet_interfaces.action import Takeoff, Land'"
+    && bash -lc "source /opt/ros/humble/setup.bash && source /ros_ws/install/setup.bash && python3 -c 'from mullet_interfaces.msg import DroneHeartbeat; from mullet_interfaces.action import Takeoff, Land, ReturnHome; from std_srvs.srv import Trigger'"
 
 WORKDIR /app/gateway
 
