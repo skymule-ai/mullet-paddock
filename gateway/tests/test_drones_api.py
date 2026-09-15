@@ -78,6 +78,28 @@ async def command(client: AsyncClient, drone_id: str, name: str, **body) -> dict
     return (await client.post(f"/api/drones/{drone_id}/{name}", json=body or None)).json()
 
 
+async def load(client: AsyncClient, drone_id: str, framework: str, spec: dict) -> dict:
+    return (await client.post(f"/api/drones/{drone_id}/missions/{framework}/load", json={"spec": spec})).json()
+
+
+def mission_status(**overrides):
+    fields = {
+        "drone_id": "uav_0",
+        "framework": "ergodic",
+        "spec_schema": "ergodic/1",
+        "load_service_path": "/uav_0/mission/ergodic/load",
+        "mission_id": "field-a",
+        "state_label": "READY",
+        "detail": "ready",
+        "progress": 0.0,
+        "preflight": ["spec: ok", "device: ok gpu p99 13.5 ms"],
+        "device": "gpu",
+        "step_ms_p99": 13.5,
+    }
+    fields.update(overrides)
+    return SimpleNamespace(**fields)
+
+
 class FakeRosExecutor:
     def __init__(self) -> None:
         self.shutdown_calls = 0
@@ -182,7 +204,8 @@ async def test_mock_commands_rejected_outside_their_states(client: AsyncClient):
     return_home = await command(client, "uav_0", "return-home")
 
     assert land["accepted"] is False and land["message"] == "vehicle is not armed"
-    assert mission["accepted"] is False and mission["message"] == "state is not HOLD"
+    # The gateway's mission interlock answers before mullet_core's own state gate.
+    assert mission["accepted"] is False and "load a mission first" in mission["message"]
     assert hold["accepted"] is False
     assert return_home["accepted"] is False
 
@@ -201,16 +224,31 @@ async def test_mock_workflow_takeoff_mission_hold_return_home_land(client: Async
     holding = await wait_for_status(client, "uav_0", lambda status: status["state"] == "HOLD")
     assert holding["z"] == pytest.approx(-2.0)
     assert holding["can_start_mission"] is True
+    assert holding["missions"][0]["state"] == "EMPTY"
+
+    # Nothing starts until a framework has prepared and checked a mission.
+    refused = await command(client, "uav_0", "start-mission")
+    assert refused["accepted"] is False and "load a mission first" in refused["message"]
+    wrong = await load(client, "uav_0", "ergodic", {"schema": "other/1"})
+    assert wrong["accepted"] is False and "ergodic/1" in wrong["message"]
+    assert (await load(client, "uav_0", "herding", {"schema": "ergodic/1"}))["accepted"] is False
+    assert (await load(client, "uav_0", "ergodic", {"schema": "ergodic/1", "mission_id": "field-a"}))["accepted"] is True
+    ready = await wait_for_status(client, "uav_0", lambda status: status["missions"][0]["state"] == "READY")
+    assert ready["missions"][0]["mission_id"] == "field-a"
+    assert (await client.get("/api/drones/uav_0/missions")).json()[0]["preflight"][0] == "spec: ok"
 
     assert (await command(client, "uav_0", "start-mission"))["accepted"] is True
     moved = await wait_for_status(
         client, "uav_0", lambda status: math.hypot(status["x"], status["y"]) > 0.5
     )
     assert moved["state"] == "MISSION"
+    assert moved["missions"][0]["state"] == "RUNNING"
     assert moved["lat"] != pytest.approx(HOME_LAT_DEG, abs=1e-7) or moved["lon"] != pytest.approx(HOME_LON_DEG, abs=1e-7)
 
     assert (await command(client, "uav_0", "hold"))["accepted"] is True
-    assert (await client.get("/api/drones/uav_0")).json()["state"] == "HOLD"
+    held = (await client.get("/api/drones/uav_0")).json()
+    assert held["state"] == "HOLD"
+    assert held["missions"][0]["state"] == "PAUSED"
 
     assert (await command(client, "uav_0", "return-home"))["accepted"] is True
     home = await wait_for_status(client, "uav_0", lambda status: status["state"] == "HOLD")
@@ -285,6 +323,32 @@ async def test_ros2_commands_without_ros_runtime_are_rejected(ros2_adapter: Ros2
         assert "not running" in response.message
     with pytest.raises(KeyError):
         await adapter.hold("uav_unknown")
+
+
+@pytest.mark.anyio
+async def test_ros2_load_mission_without_ros_runtime_is_rejected(ros2_adapter: Ros2DroneAdapter):
+    ros2_adapter._status_from_heartbeat(heartbeat(), now=time.monotonic())
+
+    response = await ros2_adapter.load_mission("uav_0", "ergodic", {"schema": "ergodic/1"})
+
+    assert response.accepted is False and "not running" in response.message
+
+
+@pytest.mark.anyio
+async def test_ros2_mission_status_rides_on_the_drone_status(ros2_adapter: Ros2DroneAdapter):
+    adapter = ros2_adapter
+    now = time.monotonic()
+    adapter._status_from_heartbeat(heartbeat(), now=now)
+
+    await adapter._process_mission_status_on_loop(mission_status(), now=now)
+    status = await adapter.get_status("uav_0")
+
+    assert [mission.state for mission in status.missions] == ["READY"]
+    assert status.missions[0].load_service_path == "/uav_0/mission/ergodic/load"
+    assert status.missions[0].preflight == ["spec: ok", "device: ok gpu p99 13.5 ms"]
+    # Later heartbeats keep carrying the framework; one that goes quiet drops out.
+    assert adapter._status_from_heartbeat(heartbeat()).missions[0].mission_id == "field-a"
+    assert adapter._frameworks("uav_0", now + 10.0) == []
 
 
 @pytest.mark.anyio

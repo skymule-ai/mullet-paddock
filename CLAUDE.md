@@ -46,6 +46,11 @@ outside this webapp.
   locates its web worker from its own bundle URL, which Vite's bundling breaks: `main.tsx`
   sets it with `setWorkerUrl(... ?worker&url)` and `vite.config.ts` builds workers as ES
   modules. Tests mock `maplibre-gl` because jsdom has no WebGL.
+- `frontend/src/components/MissionBuilder.tsx` — deploys a spec to one of the selected drone's
+  mission frameworks and shows its `MissionStatus` preflight. Frameworks are discovered from
+  `/mullet/mission_status` (gateway: `Ros2DroneAdapter._frameworks`) and ride on each
+  `DroneStatus.missions`; the gateway refuses `start-mission` unless one is `READY` or
+  `PAUSED`, and `getActionAvailability` mirrors that gate.
 - Pages are picked by the URL hash in `AppShell.tsx` (`#/mission-builder`); there is no router.
 - `docker/`, `configs/`, `Makefile` — dev environments and the example drone config.
 

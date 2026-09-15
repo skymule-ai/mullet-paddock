@@ -32,5 +32,11 @@ export const gatewayClient = {
       method: "POST",
       body: takeoff ? JSON.stringify(takeoff) : undefined
     }),
-  events: (droneId: string) => requestJson<DroneEvent[]>(`/api/drones/${droneId}/events`)
+  events: (droneId: string) => requestJson<DroneEvent[]>(`/api/drones/${droneId}/events`),
+  // Hands a spec to one framework on the drone; acceptance only starts its preflight.
+  loadMission: (droneId: string, framework: string, spec: Record<string, unknown>) =>
+    requestJson<ActionResponse>(`/api/drones/${droneId}/missions/${framework}/load`, {
+      method: "POST",
+      body: JSON.stringify({ spec })
+    })
 };

@@ -17,6 +17,25 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+class MissionFramework(BaseModel):
+    """One mission framework on one drone, as its mullet_interfaces/MissionStatus reports it.
+
+    `state` is SELF_TEST, EMPTY, PREPARING, READY, RUNNING, PAUSED, DONE or FAULT; only a READY
+    or PAUSED framework may be started.
+    """
+
+    framework: str
+    spec_schema: str
+    load_service_path: str
+    mission_id: str = ""
+    state: str
+    detail: str = ""
+    progress: float = 0.0
+    preflight: list[str] = Field(default_factory=list)
+    device: str = ""
+    step_ms_p99: float = 0.0
+
+
 class DroneStatus(BaseModel):
     id: str
     namespace: str
@@ -50,6 +69,7 @@ class DroneStatus(BaseModel):
     last_event: str | None = None
     last_error: str | None = None
     last_heartbeat_age_ms: int | None = None
+    missions: list[MissionFramework] = Field(default_factory=list)
 
 
 class DroneEvent(BaseModel):
@@ -68,6 +88,11 @@ class DroneRemoved(BaseModel):
 
 class TakeoffRequest(BaseModel):
     altitude_m: float = 2.0
+
+
+class LoadMissionRequest(BaseModel):
+    # The framework's own spec document (e.g. ergodic/1); the drone validates it.
+    spec: dict[str, Any]
 
 
 class ActionResponse(BaseModel):

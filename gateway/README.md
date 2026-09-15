@@ -70,9 +70,11 @@ POST /api/drones/{drone_id}/disconnect
 POST /api/drones/{drone_id}/takeoff
 POST /api/drones/{drone_id}/land
 POST /api/drones/{drone_id}/return-home
-POST /api/drones/{drone_id}/start-mission
+POST /api/drones/{drone_id}/start-mission    refused unless a framework is READY or PAUSED
 POST /api/drones/{drone_id}/hold
 GET  /api/drones/{drone_id}/events
+GET  /api/drones/{drone_id}/missions
+POST /api/drones/{drone_id}/missions/{framework}/load   body: {"spec": {...}}
 WS   /ws/drones
 WS   /ws/drones/{drone_id}
 ```
