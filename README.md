@@ -140,6 +140,11 @@ It simulates the whole workflow with moving positions: takeoff climbs, a mission
 circle, return home flies back at 2 m/s, and land descends and disarms. It publishes the same
 states and `can_*` flags that `mullet_core` would.
 
+That in-process mock needs no ROS and suits UI work and unit tests. For the real thing, the
+**live mock** (`make sim-dev`, see [Running Against Dockerized SITL](#running-against-dockerized-sitl))
+runs PX4 SITL drones with their own `mullet_core` headless, and the ROS 2 gateway flies them:
+states, timings and refusals are the drone's own.
+
 ## ROS 2 Integration Notes
 
 `Ros2DroneAdapter` discovers drones from `/mullet/heartbeat` and sends commands with `rclpy`
@@ -148,7 +153,7 @@ hold), on the paths each heartbeat advertises. A command returns as soon as `mul
 accepts or rejects it; progress arrives through the heartbeat. ROS imports are lazy, so mock
 mode never needs them.
 
-For ROS 2 Docker development, `make ros2-dev` builds a Humble-based gateway image, runs it with host networking, copies the local `gateway/vendor/mullet_interfaces` checkout into the image, builds only that shared interface package, sources `/opt/ros/humble/setup.bash`, then sources `/ros_ws/install/setup.bash`. Set `ROS_DOMAIN_ID` in `.env.ros2` to match the drone publisher. For the local `mullet_sitl_sim` x500 MPPI config, use `ROS_DOMAIN_ID=42`.
+For ROS 2 Docker development, `make ros2-dev` builds a Jazzy-based gateway image (the whole MULLET stack is ROS 2 Jazzy), runs it with host networking, copies the local `gateway/vendor/mullet_interfaces` checkout into the image, builds only that shared interface package, installs the gateway into a venv that sees the system `rclpy`, sources `/opt/ros/jazzy/setup.bash`, then sources `/ros_ws/install/setup.bash`. Set `ROS_DOMAIN_ID` in `.env.ros2` to match the drone publisher: `99` for the X500, `42` for the local simulator (`make sim-dev` passes it to the simulator too).
 
 See [Running Against Dockerized SITL](#running-against-dockerized-sitl) for the full bring-up.
 
@@ -160,65 +165,34 @@ Connect semantics in ROS 2 mode are limited to gateway monitoring. Connect must 
 
 ## Running Against Dockerized SITL
 
-Four steps: start the simulator, start one `mullet_core` per drone, start the gateway and UI,
-then fly it. The simulator lives in the sibling `mullet_sitl_sim` repo.
+The sibling `mullet_sitl_sim` repo is the paddock's **live mock**: real PX4 SITL drones (PX4
+1.17, like the Pixhawks), each with its own `mullet_core`, on the ROS domain the gateway joins.
 
-### 1. Start the simulator
-
-```bash
-cd ../mullet_sitl_sim
-CONFIG_PATH=config/drones.yaml ./run.sh               # 1 drone:  instance 1,    ROS_DOMAIN_ID 0
-CONFIG_PATH=config/drones_x500_mppi.yaml ./run.sh     # 2 drones: instances 1,2, ROS_DOMAIN_ID 42
-```
-
-`run.sh` brings up the `mullet_px4_sitl` container and attaches to a tmux session inside it.
-`Ctrl-b d` detaches and leaves the sim running. **Quitting** tmux runs `docker compose down` and
-kills the sim. `./stop.sh` tears it down from another terminal.
-
-For more drones, add `fleet:` entries with unique `instance:` values to a config under `config/`.
-The `simulation.ros_domain_id` in that file overrides `ROS_DOMAIN_ID` from `.env` and compose, so
-it is the value the gateway must match.
-
-### 2. Start one `mullet_core` per drone
-
-`run.sh` auto-runs `ros2 launch mullet_core mullet_core.launch.py px4_instances:=1,2 …` in a tmux
-pane. That does not work: the launch file declares no arguments, so both are ignored, and it falls
-back to the packaged `mullet_core_params.yaml` (`vehicle_instance: 0`, prefix `uav`), which drives
-`/fmu/...` while PX4 publishes on `/px4_1/...`. Nothing connects and no heartbeat is published.
-`Ctrl-C` that pane and run one node per drone instead, from any host terminal:
+### 1. Bring it up
 
 ```bash
-# Build once. mullet-core and mullet-interfaces are symlinked into the container's /ws/src.
-docker exec -it mullet_px4_sitl bash -lc \
-  'source /scripts/sourcefile.sh && colcon build --packages-select mullet_interfaces mullet_core --symlink-install'
-
-# One node per drone. px4_namespace_prefix defaults to "px4", which is what PX4 SITL uses.
-docker exec -it mullet_px4_sitl bash -lc \
-  'source /scripts/sourcefile.sh && ros2 run mullet_core mullet_core_node --ros-args -r __ns:=/px4_1 -p vehicle_instance:=1'
-
-docker exec -it mullet_px4_sitl bash -lc \
-  'source /scripts/sourcefile.sh && ros2 run mullet_core mullet_core_node --ros-args -r __ns:=/px4_2 -p vehicle_instance:=2'
+cp .env.ros2.example .env.ros2   # ROS_DOMAIN_ID (42) is the simulator's domain too
+make sim-dev                     # headless sim with its cores, then the ROS 2 gateway
+make frontend-dev                # another terminal
+make sim-down                    # gateway and simulator down
 ```
 
-Running the node directly skips the packaged YAML, so the C++ defaults apply and nothing in
-`mullet-core` needs editing. Instance `N` gives:
+`make sim-dev` runs `$(MULLET_SITL_DIR)/run.sh --headless --config $(SIM_CONFIG) --domain <ROS_DOMAIN_ID>`
+(defaults `../mullet_sitl_sim` and `config/paddock.yaml`), which returns once every drone publishes
+its heartbeat, then `make ros2-dev`'s gateway. No Gazebo window and no tmux: for those, start the
+simulator yourself (`../mullet_sitl_sim/run.sh --config <fleet> --domain 42`) and run `make ros2-dev`.
+The default fleet is two X500s; instance `N` gives:
 
 ```text
-FMU topics      /px4_N/fmu/in/..., /px4_N/fmu/out/...
-actions         /px4_N/{takeoff,land,return_home}
-services        /px4_N/{start_mission,hold}
-mission input   /px4_N/command  (mullet_interfaces/MissionCommand, VELOCITY or ACCELERATION)
 heartbeat       drone_id "uav_N" on the shared /mullet/heartbeat
+FMU topics      /uav_N/fmu/in/..., /uav_N/fmu/out/...
+actions         /uav_N/{takeoff,land,return_home}
+services        /uav_N/{start_mission,hold}
+mission input   /uav_N/command  (mullet_interfaces/MissionCommand, VELOCITY or ACCELERATION)
 PX4 target      target_system N+1
 ```
 
-### 3. Start the gateway and UI
-
-```bash
-cp .env.ros2.example .env.ros2   # set ROS_DOMAIN_ID to match the sim config: 0 or 42
-make ros2-dev
-make frontend-dev
-```
+### 2. Check it
 
 Verify in order:
 
@@ -230,7 +204,13 @@ curl -s localhost:8000/api/drones   # uav_1 (and uav_2)
 An empty drone list means a `ROS_DOMAIN_ID` mismatch or no running `mullet_core`, not a gateway
 fault. Discovery is heartbeat-only.
 
-### 4. Fly it
+The same bring-up backs an opt-in live test, skipped by default:
+
+```bash
+MULLET_SITL_LIVE=1 gateway/.venv/bin/python -m pytest gateway/tests/test_sitl_live.py
+```
+
+### 3. Fly it
 
 Connect the drone in the UI, then use the Action Control Center:
 Takeoff → Start mission → Hold → Return home → Land. Expected states:
@@ -240,13 +220,16 @@ IDLE -> TRANSITION (takeoff) -> HOLD -> MISSION -> HOLD -> TRANSITION (return_ho
      -> TRANSITION (land) -> IDLE
 ```
 
-`MISSION` follows the drone's `command` topic. Without a mission node streaming it, the drone
-holds in place and the state panel says the command stream is stale. To see it move, run the
-ergodic MPPI coordinator from `mullet_sitl_sim`, or stream a constant velocity by hand:
+`MISSION` follows the drone's `command` topic. Without a mission framework streaming it, the drone
+holds in place and the state panel says the command stream is stale. To see it move, run a
+mission framework against the drone (the ergodic MPPI's mission container with
+`DRONE_ID=uav_1`, then deploy a spec from the Mission Builder), or stream a constant velocity by
+hand:
 
 ```bash
 docker exec -it mullet_px4_sitl bash -lc 'source /scripts/sourcefile.sh && \
-  ros2 topic pub -r 10 /px4_1/command std_msgs/msg/Float32MultiArray "{data: [0.5, 0.0, 1.0]}"'
+  ros2 topic pub -r 20 /uav_1/command mullet_interfaces/msg/MissionCommand \
+  "{mode: 1, velocity_ned_mps: [0.5, 0.0, .nan], acceleration_ned_mps2: [.nan, .nan, .nan], yaw_ned_rad: .nan}"'
 ```
 
 PX4 overrides: `commander disarm -f` in the drone's PX4 shell (the RC kill switch) drops it to
@@ -256,9 +239,7 @@ PX4 overrides: `commander disarm -f` in the drone's PX4 shell (the RC kill switc
 
 Simulator-side, not fixed here:
 
-- `mullet_core.launch.py` accepts no launch arguments; `run.sh` passes some anyway. One node per drone by hand.
-- Namespace prefix disagreement: PX4 and `run.sh` use `px4_N`, the packaged `mullet_core` YAML uses `uav_N`.
-- `ROS_DOMAIN_ID` has three sources and the fleet YAML wins. The two shipped configs disagree: `0` and `42`.
+- The shipped fleet configs use different domains (`0`, `42`); `run.sh --domain` (what `make sim-dev` uses) overrides them.
 - `docker-compose.yml` mounts `../:/home/mattia/WORKSPACE:rw` so the `ws/src/*` symlinks resolve inside the
   container only. The workspace does not build on the host, and that mount path is hardcoded.
 - Quitting tmux tears down the simulator.

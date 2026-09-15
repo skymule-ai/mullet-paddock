@@ -109,6 +109,8 @@ make build            # frontend production build
 
 make dev              # docker compose, mock mode
 make ros2-dev         # docker compose, ROS 2 mode (needs .env.ros2)
+make sim-dev          # live mock: ../mullet_sitl_sim headless (PX4 + mullet_core), then ros2-dev
+make sim-down         # gateway and simulator down
 make gateway-dev      # uvicorn on :8000
 make frontend-dev     # vite on :5173
 ```
@@ -121,12 +123,12 @@ cd frontend && npm test -- --run src/test/droneUtils.test.ts
 ```
 
 Exercising the API by hand (mock mode curl walkthrough, plus the sharp edges that fail quietly):
-README `## Testing`. Bringing up the PX4 SITL simulator in `../mullet_sitl_sim` with one or more
-drones, including the one `mullet_core` process per drone that `run.sh` does not start correctly:
-README `## Running Against Dockerized SITL`.
+README `## Testing`. The live mock (`make sim-dev`: `../mullet_sitl_sim` headless, one
+`mullet_core` per drone) and its opt-in test (`MULLET_SITL_LIVE=1 pytest tests/test_sitl_live.py`
+from `gateway/`): README `## Running Against Dockerized SITL`.
 
-ROS 2 mode needs `ROS_DOMAIN_ID` in `.env.ros2` to match the drone publisher; the local
-`mullet_sitl_sim` x500 MPPI config uses `42`. The compose file sets
+ROS 2 mode needs `ROS_DOMAIN_ID` in `.env.ros2` to match the drone publisher: `make sim-dev`
+passes it to the simulator (default `42`); the X500 uses `99`. The compose file sets
 `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` because Fast DDS shared-memory transport across
 host-networked containers discovers topics but drops heartbeat samples.
 
