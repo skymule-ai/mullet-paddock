@@ -1,4 +1,9 @@
-.PHONY: install dev ros2-dev ros2-down frontend-dev gateway-dev test lint build
+.PHONY: install dev ros2-dev ros2-down sim-dev sim-down frontend-dev gateway-dev test lint build
+
+# Live mock: the sibling mullet_sitl_sim flies real PX4 SITL drones with mullet_core, headless.
+MULLET_SITL_DIR ?= ../mullet_sitl_sim
+SIM_CONFIG ?= config/paddock.yaml
+ROS2_DOMAIN = $(shell sed -n 's/^ROS_DOMAIN_ID=//p' .env.ros2 2>/dev/null)
 
 install:
 	cd gateway && python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
@@ -14,6 +19,15 @@ ros2-dev:
 ros2-down:
 	@if [ ! -f .env.ros2 ]; then echo "Missing .env.ros2. Copy .env.ros2.example to .env.ros2."; exit 1; fi
 	docker compose --env-file .env.ros2 -f docker/docker-compose.ros2.yaml down
+
+sim-dev:
+	@if [ ! -f .env.ros2 ]; then echo "Missing .env.ros2. Copy .env.ros2.example to .env.ros2."; exit 1; fi
+	$(MULLET_SITL_DIR)/run.sh --headless --config $(SIM_CONFIG) --domain $(or $(ROS2_DOMAIN),42)
+	docker compose --env-file .env.ros2 -f docker/docker-compose.ros2.yaml up --build
+
+sim-down:
+	-docker compose --env-file .env.ros2 -f docker/docker-compose.ros2.yaml down
+	$(MULLET_SITL_DIR)/stop.sh
 
 frontend-dev:
 	cd frontend && npm run dev

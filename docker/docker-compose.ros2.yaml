@@ -9,7 +9,6 @@ services:
       MULLET_CORS_ORIGINS: ${MULLET_CORS_ORIGINS:-http://localhost:5173}
       MULLET_DRONES_CONFIG: /app/configs/drones.example.yaml
       ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
-      ROS_LOCALHOST_ONLY: ${ROS_LOCALHOST_ONLY:-0}
       RMW_IMPLEMENTATION: ${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}
       FASTDDS_BUILTIN_TRANSPORTS: ${FASTDDS_BUILTIN_TRANSPORTS:-UDPv4}
     volumes:
