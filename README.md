@@ -81,8 +81,13 @@ server, set `VITE_MAP_TILE_URL` (an XYZ `{z}/{x}/{y}` template) and
 development but are not meant for heavy use.
 
 **Mission builder** (top bar, or `#/mission-builder`) opens the fleet map full page with a
-floating panel. For now it only lists mission frameworks (none yet) and has a Deploy button
-that does nothing; each framework (e.g. ergodic control) will add its own editor there.
+floating panel. It lists the mission frameworks the selected drone advertises on
+`/mullet/mission_status` (e.g. `ergodic`), takes a spec as pasted or uploaded JSON, and
+**Deploy** hands it to the framework's `LoadMission` service. Loading never flies: the drone
+validates the spec, runs its preflight, and reports each check live in the panel. **Start
+mission** stays disabled, and the gateway refuses it, until a framework on that drone reports
+`READY` (or `PAUSED`, to resume). A map drawing editor that produces the same spec replaces
+the JSON box in a later step.
 
 ## Gateway API
 
@@ -97,10 +102,15 @@ POST /api/drones/{drone_id}/disconnect
 POST /api/drones/{drone_id}/takeoff          body: {"altitude_m": 2.0}
 POST /api/drones/{drone_id}/land
 POST /api/drones/{drone_id}/return-home
-POST /api/drones/{drone_id}/start-mission
+POST /api/drones/{drone_id}/start-mission    refused unless a framework is READY or PAUSED
 POST /api/drones/{drone_id}/hold
 GET  /api/drones/{drone_id}/events
+GET  /api/drones/{drone_id}/missions         the drone's mission frameworks and their preflight
+POST /api/drones/{drone_id}/missions/{framework}/load   body: {"spec": {...}}
 ```
+
+Each drone status also carries `missions`, so the WebSocket streams mission state with the
+heartbeat.
 
 WebSocket endpoints:
 
@@ -197,7 +207,7 @@ Running the node directly skips the packaged YAML, so the C++ defaults apply and
 FMU topics      /px4_N/fmu/in/..., /px4_N/fmu/out/...
 actions         /px4_N/{takeoff,land,return_home}
 services        /px4_N/{start_mission,hold}
-mission input   /px4_N/command  (std_msgs/Float32MultiArray [vx, vy, 1])
+mission input   /px4_N/command  (mullet_interfaces/MissionCommand, VELOCITY or ACCELERATION)
 heartbeat       drone_id "uav_N" on the shared /mullet/heartbeat
 PX4 target      target_system N+1
 ```

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from ..models import ActionResponse, DroneEvent, DroneRemoved, DroneStatus, TakeoffRequest
 
@@ -44,6 +45,11 @@ class DroneAdapter(ABC):
 
     @abstractmethod
     async def hold(self, drone_id: str) -> ActionResponse:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def load_mission(self, drone_id: str, framework: str, spec: dict[str, Any]) -> ActionResponse:
+        """Hands `spec` to the drone's `framework`; acceptance only starts its preflight."""
         raise NotImplementedError
 
     @abstractmethod

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import threading
 import time
@@ -9,14 +10,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..audit_log import AuditLog
-from ..models import ActionResponse, DroneEvent, DroneRemoved, DroneStatus, TakeoffRequest
+from ..models import ActionResponse, DroneEvent, DroneRemoved, DroneStatus, MissionFramework, TakeoffRequest
 from ..settings import Settings
 from .base import DroneAdapter, StatusCallback
 
 STALE_AFTER_S = 1.0
+# MissionStatus arrives at 2 Hz; a framework silent for this long is gone.
+MISSION_STALE_AFTER_S = 2.0
 BROADCAST_PERIOD_S = 0.2
 ROS_SHUTDOWN_JOIN_TIMEOUT_S = 1.0
 COMMAND_TIMEOUT_S = 3.0
+# Loading validates and rasterizes the whole spec on the drone before it answers.
+LOAD_TIMEOUT_S = 15.0
 # The DroneHeartbeat schema this gateway reads. mullet_core bumps it on any .msg change, and
 # fields read through getattr() would otherwise go silently empty.
 EXPECTED_SCHEMA_VERSION = 3
@@ -50,6 +55,9 @@ class Ros2DroneAdapter(DroneAdapter):
         self._rclpy = None
         self._node = None
         self._heartbeat_subscription = None
+        self._mission_subscription = None
+        # drone_id -> framework -> (latest MissionStatus, monotonic time it arrived)
+        self._missions: dict[str, dict[str, tuple[MissionFramework, float]]] = {}
         self._executor = None
         self._spin_thread: threading.Thread | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -67,7 +75,7 @@ class Ros2DroneAdapter(DroneAdapter):
         import rclpy  # type: ignore[import-not-found]
         from rclpy.executors import SingleThreadedExecutor  # type: ignore[import-not-found]
         from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy  # type: ignore[import-not-found]
-        from mullet_interfaces.msg import DroneHeartbeat  # type: ignore[import-not-found]
+        from mullet_interfaces.msg import DroneHeartbeat, MissionStatus  # type: ignore[import-not-found]
 
         self._rclpy = rclpy
         if not rclpy.ok():
@@ -83,6 +91,12 @@ class Ros2DroneAdapter(DroneAdapter):
             "/mullet/heartbeat",
             self._on_heartbeat,
             qos_profile,
+        )
+        self._mission_subscription = self._node.create_subscription(
+            MissionStatus,
+            "/mullet/mission_status",
+            self._on_mission_status,
+            QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.VOLATILE),
         )
         self._executor = SingleThreadedExecutor()
         self._executor.add_node(self._node)
@@ -114,6 +128,7 @@ class Ros2DroneAdapter(DroneAdapter):
                 remove_node(node)
 
         self._heartbeat_subscription = None
+        self._mission_subscription = None
         self._clients.clear()  # Destroyed with the node.
 
         if node is not None:
@@ -179,6 +194,37 @@ class Ros2DroneAdapter(DroneAdapter):
 
     async def hold(self, drone_id: str) -> ActionResponse:
         return await self._call_trigger(drone_id, "hold")
+
+    async def load_mission(self, drone_id: str, framework: str, spec: dict[str, Any]) -> ActionResponse:
+        """Calls the framework's advertised LoadMission service with the spec as JSON."""
+        command = "load_mission"
+        self._ensure_async_runtime()
+        self._require_status(drone_id)
+        if self._node is None:
+            return self._reject(drone_id, command, "ROS 2 is not running in this gateway")
+        mission = next((m for m in self._frameworks(drone_id) if m.framework == framework), None)
+        if mission is None:
+            return self._reject(drone_id, command, f"{drone_id} advertises no {framework} mission framework")
+        from mullet_interfaces.srv import LoadMission  # type: ignore[import-not-found]
+
+        path = mission.load_service_path
+        client = self._client(path, lambda: self._node.create_client(LoadMission, path))
+        if not client.service_is_ready():
+            return self._reject(drone_id, command, f"{path} is not available")
+        try:
+            response = await self._await_ros(
+                client.call_async(LoadMission.Request(spec_json=json.dumps(spec))), LOAD_TIMEOUT_S
+            )
+        except asyncio.TimeoutError:
+            return self._reject(drone_id, command, f"{path} did not answer within {LOAD_TIMEOUT_S:.0f} s")
+        if not response.accepted:
+            return self._reject(drone_id, command, str(response.reason))
+        return ActionResponse(
+            accepted=True,
+            drone_id=drone_id,
+            action=command,
+            message=f"mission '{response.mission_id}' accepted; preflight running",
+        )
 
     async def get_events(self, drone_id: str) -> list[DroneEvent]:
         self._ensure_async_runtime()
@@ -251,7 +297,7 @@ class Ros2DroneAdapter(DroneAdapter):
         return self._clients[path]
 
     @staticmethod
-    async def _await_ros(ros_future: Any) -> Any:
+    async def _await_ros(ros_future: Any, timeout_s: float = COMMAND_TIMEOUT_S) -> Any:
         """Awaits an rclpy future, which completes on the spin thread, from the asyncio loop."""
         loop = asyncio.get_running_loop()
         result: asyncio.Future = loop.create_future()
@@ -266,7 +312,7 @@ class Ros2DroneAdapter(DroneAdapter):
                 result.set_result(done.result())
 
         ros_future.add_done_callback(lambda done: loop.call_soon_threadsafe(settle, done))
-        return await asyncio.wait_for(result, COMMAND_TIMEOUT_S)
+        return await asyncio.wait_for(result, timeout_s)
 
     @staticmethod
     def _reject(drone_id: str, command: str, message: str) -> ActionResponse:
@@ -300,6 +346,46 @@ class Ros2DroneAdapter(DroneAdapter):
         if status is None:
             return
         await self._emit_status_if_due(status)
+
+    def _on_mission_status(self, message: Any) -> None:
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+        asyncio.run_coroutine_threadsafe(self._process_mission_status_on_loop(message), loop)
+
+    async def _process_mission_status_on_loop(self, message: Any, now: float | None = None) -> None:
+        self._assert_registry_owner()
+        drone_id = str(getattr(message, "drone_id", "")).strip()
+        framework = str(getattr(message, "framework", "")).strip()
+        if not drone_id or not framework:
+            return
+        mission = MissionFramework(
+            framework=framework,
+            spec_schema=str(getattr(message, "spec_schema", "")),
+            load_service_path=str(getattr(message, "load_service_path", "")),
+            mission_id=str(getattr(message, "mission_id", "")),
+            state=str(getattr(message, "state_label", "UNKNOWN")),
+            detail=str(getattr(message, "detail", "")),
+            progress=float(getattr(message, "progress", 0.0)),
+            preflight=[str(check) for check in getattr(message, "preflight", [])],
+            device=str(getattr(message, "device", "")),
+            step_ms_p99=float(getattr(message, "step_ms_p99", 0.0)),
+        )
+        self._missions.setdefault(drone_id, {})[framework] = (
+            mission,
+            time.monotonic() if now is None else now,
+        )
+        entry = self._registry.get(drone_id)
+        if entry is not None:
+            entry.status.missions = self._frameworks(drone_id, now)
+
+    def _frameworks(self, drone_id: str, now: float | None = None) -> list[MissionFramework]:
+        """The drone's live mission frameworks, dropping any whose status has gone quiet."""
+        current_time = time.monotonic() if now is None else now
+        frameworks = self._missions.get(drone_id, {})
+        for name in [name for name, (_, seen) in frameworks.items() if current_time - seen > MISSION_STALE_AFTER_S]:
+            del frameworks[name]
+        return [mission for _, (mission, _) in sorted(frameworks.items())]
 
     def _status_from_heartbeat(self, heartbeat: Any, now: float | None = None) -> DroneStatus | None:
         self._assert_registry_owner()
@@ -386,6 +472,7 @@ class Ros2DroneAdapter(DroneAdapter):
             last_event=previous.last_event if previous is not None else "Heartbeat received",
             last_error=last_error,
             last_heartbeat_age_ms=heartbeat_interval_ms,
+            missions=self._frameworks(drone_id),
         )
 
     def _remove_stale_drones(self, now: float | None = None) -> list[DroneRemoved]:

@@ -3,9 +3,10 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import Callable
+from typing import Any
 
 from ..audit_log import AuditLog
-from ..models import ActionResponse, DroneEvent, DroneStatus, TakeoffRequest
+from ..models import ActionResponse, DroneEvent, DroneStatus, MissionFramework, TakeoffRequest
 from .base import DroneAdapter, StatusCallback
 
 # Mock drones fly around PX4 SITL's default home, so mock and SITL fleets show up in the same
@@ -22,6 +23,9 @@ DESCEND_MPS = 1.0
 RETURN_HOME_MPS = 2.0  # mullet_core's return_home_speed_mps default.
 MISSION_MPS = 1.5
 MISSION_TURN_RADPS = 0.15  # A slow ~10 m circle, enough to draw a trail.
+MOCK_PREFLIGHT_S = 0.5  # Stands in for the drone's compile, deadline gate and dry run.
+MOCK_FRAMEWORK = "ergodic"
+MOCK_SPEC_SCHEMA = "ergodic/1"
 
 # Advances one drone by one tick; returns True when the motion is complete.
 Step = Callable[[DroneStatus], bool]
@@ -43,10 +47,21 @@ class MockDroneAdapter(DroneAdapter):
 
     def __init__(self) -> None:
         self._origin_east_m = {f"uav_{index}": index * DRONE_SPACING_M for index in range(DRONE_COUNT)}
+        # One mock framework per drone, advertised the way a real one's MissionStatus would be.
+        self._missions = {
+            drone_id: MissionFramework(
+                framework=MOCK_FRAMEWORK,
+                spec_schema=MOCK_SPEC_SCHEMA,
+                load_service_path=f"/{drone_id}/mission/{MOCK_FRAMEWORK}/load",
+                state="EMPTY",
+            )
+            for drone_id in self._origin_east_m
+        }
         self._status = {drone_id: self._new_status(drone_id) for drone_id in self._origin_east_m}
         self._audit_log = AuditLog()
         self._callbacks: list[StatusCallback] = []
         self._tasks: dict[str, asyncio.Task] = {}
+        self._preflights: set[asyncio.Task] = set()
         self._lock = asyncio.Lock()
 
     async def list_drones(self) -> list[DroneStatus]:
@@ -163,6 +178,38 @@ class MockDroneAdapter(DroneAdapter):
             await self._publish_status(drone_id)
         return self._accept(drone_id, "hold", "Holding position")
 
+    async def load_mission(self, drone_id: str, framework: str, spec: dict[str, Any]) -> ActionResponse:
+        async with self._lock:
+            status = self._require_status(drone_id)
+            mission = self._missions[drone_id]
+            if framework != mission.framework:
+                return self._reject(drone_id, "load_mission", f"{drone_id} advertises no {framework} mission framework")
+            if spec.get("schema") != mission.spec_schema:
+                return self._reject(drone_id, "load_mission", f"spec.schema must be '{mission.spec_schema}'")
+            if status.state == "MISSION":
+                return self._reject(drone_id, "load_mission", "the drone is in MISSION; hold it before loading")
+            if mission.state == "PREPARING":
+                return self._reject(drone_id, "load_mission", "a preflight is already running")
+            mission.mission_id = str(spec.get("mission_id", "mock"))
+            mission.state, mission.detail, mission.progress = "PREPARING", "mock preflight", 0.0
+            mission.preflight, mission.device = ["spec: ok"], ""
+            await self._emit_event(drone_id, "info", "operator", f"Mission '{mission.mission_id}' loaded")
+            await self._publish_status(drone_id)
+        task = asyncio.create_task(self._finish_preflight(drone_id))
+        self._preflights.add(task)
+        task.add_done_callback(self._preflights.discard)
+        return self._accept(drone_id, "load_mission", f"mission '{mission.mission_id}' accepted; preflight running")
+
+    async def _finish_preflight(self, drone_id: str) -> None:
+        await asyncio.sleep(MOCK_PREFLIGHT_S)
+        async with self._lock:
+            mission = self._missions[drone_id]
+            if mission.state != "PREPARING":
+                return
+            mission.preflight += ["device: ok mock p99 1.0 ms", "dry_run: ok (mock)"]
+            mission.state, mission.detail, mission.device = "READY", "mock mission ready", "mock"
+            await self._publish_status(drone_id)
+
     async def get_events(self, drone_id: str) -> list[DroneEvent]:
         self._require_status(drone_id)
         return self._audit_log.list_for_drone(drone_id)
@@ -191,6 +238,7 @@ class MockDroneAdapter(DroneAdapter):
             px4_nav_state="POSCTL",
             px4_arming_state="DISARMED",
             last_heartbeat_age_ms=100,
+            missions=[self._missions[drone_id]],
         )
         self._apply_derived(status)
         return status
@@ -206,6 +254,13 @@ class MockDroneAdapter(DroneAdapter):
         status.can_return_home = status.state in {"HOLD", "MISSION"} and status.offboard
         status.can_start_mission = status.state == "HOLD" and status.offboard
         status.can_hold = status.state == "MISSION" or status.active_action == "return_home"
+        # The framework follows the FSM the way the drone node does: MISSION flies a prepared
+        # mission, and leaving MISSION pauses it.
+        mission = self._missions[status.id]
+        if status.state == "MISSION" and mission.state in {"READY", "PAUSED"}:
+            mission.state, mission.detail = "RUNNING", f"flying '{mission.mission_id}'"
+        elif status.state != "MISSION" and mission.state == "RUNNING":
+            mission.state, mission.detail = "PAUSED", "left MISSION; start_mission resumes"
 
     @staticmethod
     def _enter(status: DroneStatus, state: str, action: str | None = None) -> None:

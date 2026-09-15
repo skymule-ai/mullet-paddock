@@ -9,6 +9,7 @@ import { MissionBuilder } from "../components/MissionBuilder";
 import { NavigationCanvas } from "../components/NavigationCanvas";
 import { OperatorCanvas } from "../components/OperatorCanvas";
 import { StateMachineGraph } from "../components/StateMachineGraph";
+import { useDroneStore } from "../features/drones/droneStore";
 import type { DroneEvent } from "../features/drones/droneTypes";
 import { DRONE_STATES } from "../features/drones/stateMachine";
 import { baseStatus, idleStatus } from "./fixtures";
@@ -44,6 +45,7 @@ describe("operator UI components", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    useDroneStore.setState({ drones: {}, selectedDroneId: null });
   });
 
   it("renders selected drone identity and basic state", () => {
@@ -227,6 +229,19 @@ describe("operator UI components", () => {
     expect(screen.getByText("No mission frameworks discovered")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Deploy" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("#/");
+  });
+
+  it("shows the selected drone's frameworks and their preflight checklist", () => {
+    useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0" });
+    render(<MissionBuilder />);
+
+    expect(screen.getByRole("combobox", { name: "Mission framework" })).toBeTruthy();
+    expect(screen.getByText("READY")).toBeTruthy();
+    expect(screen.getByText("dry_run: ok (20 s)")).toBeTruthy();
+    // Deploy stays off until there is a spec to send.
+    expect(isDisabled("Deploy")).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "Mission spec" }), { target: { value: "{}" } });
+    expect(isDisabled("Deploy")).toBe(false);
   });
 
   it("shows local and global position in the overlay", () => {
