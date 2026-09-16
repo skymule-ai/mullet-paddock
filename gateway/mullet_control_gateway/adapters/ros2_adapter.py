@@ -10,9 +10,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..audit_log import AuditLog
-from ..models import ActionResponse, DroneEvent, DroneRemoved, DroneStatus, MissionFramework, TakeoffRequest
+from ..models import (
+    ActionResponse,
+    DroneEvent,
+    DroneRemoved,
+    DroneStatus,
+    MissionFramework,
+    StoredMission,
+    TakeoffRequest,
+)
 from ..settings import Settings
-from .base import DroneAdapter, StatusCallback
+from .base import DroneAdapter, DroneServiceUnavailable, StatusCallback
 
 STALE_AFTER_S = 1.0
 # MissionStatus arrives at 2 Hz; a framework silent for this long is gone.
@@ -41,8 +49,8 @@ class DroneRegistryEntry:
 class Ros2DroneAdapter(DroneAdapter):
     """ROS 2 adapter boundary.
 
-    ROS imports are intentionally lazy. Mock mode must start on machines without
-    ROS 2, rclpy, px4_msgs, or mullet action packages installed.
+    ROS imports are intentionally lazy, so the unit tests run on machines without
+    ROS 2, rclpy, or mullet_interfaces installed.
     """
 
     def __init__(self, settings: Settings) -> None:
@@ -71,7 +79,7 @@ class Ros2DroneAdapter(DroneAdapter):
         if self._loop is None or self._loop_thread_id != threading.get_ident():
             raise RuntimeError("ROS setup must run from the gateway asyncio loop")
 
-        # Lazy import keeps mock mode independent from ROS installations.
+        # Lazy import keeps the unit tests independent from ROS installations.
         import rclpy  # type: ignore[import-not-found]
         from rclpy.executors import SingleThreadedExecutor  # type: ignore[import-not-found]
         from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy  # type: ignore[import-not-found]
@@ -226,6 +234,27 @@ class Ros2DroneAdapter(DroneAdapter):
             message=f"mission '{response.mission_id}' accepted; preflight running",
         )
 
+    async def list_stored_missions(self, drone_id: str, framework: str) -> list[StoredMission]:
+        """Calls the framework's advertised ListMissions service; the drone is the library."""
+        self._ensure_async_runtime()
+        self._require_status(drone_id)
+        if self._node is None:
+            raise DroneServiceUnavailable("ROS 2 is not running in this gateway")
+        mission = next((m for m in self._frameworks(drone_id) if m.framework == framework), None)
+        if mission is None or not mission.list_service_path:
+            raise DroneServiceUnavailable(f"{drone_id} advertises no {framework} mission library")
+        from mullet_interfaces.srv import ListMissions  # type: ignore[import-not-found]
+
+        path = mission.list_service_path
+        client = self._client(path, lambda: self._node.create_client(ListMissions, path))
+        if not client.service_is_ready():
+            raise DroneServiceUnavailable(f"{path} is not available")
+        try:
+            response = await self._await_ros(client.call_async(ListMissions.Request()))
+        except asyncio.TimeoutError as exc:
+            raise DroneServiceUnavailable(f"{path} did not answer within {COMMAND_TIMEOUT_S:.0f} s") from exc
+        return _stored_missions(response.names, response.specs_json)
+
     async def get_events(self, drone_id: str) -> list[DroneEvent]:
         self._ensure_async_runtime()
         self._require_status(drone_id)
@@ -363,6 +392,7 @@ class Ros2DroneAdapter(DroneAdapter):
             framework=framework,
             spec_schema=str(getattr(message, "spec_schema", "")),
             load_service_path=str(getattr(message, "load_service_path", "")),
+            list_service_path=str(getattr(message, "list_service_path", "")),
             mission_id=str(getattr(message, "mission_id", "")),
             state=str(getattr(message, "state_label", "UNKNOWN")),
             detail=str(getattr(message, "detail", "")),
@@ -520,3 +550,17 @@ class Ros2DroneAdapter(DroneAdapter):
             return
         if threading.get_ident() != self._loop_thread_id:
             raise RuntimeError("Ros2DroneAdapter registry access must run on the asyncio loop thread")
+
+
+def _stored_missions(names: list[str], specs_json: list[str]) -> list[StoredMission]:
+    """Pairs ListMissions' parallel arrays, skipping any stored file that is not a JSON object."""
+    stored = []
+    for name, spec_json in zip(names, specs_json):
+        try:
+            spec = json.loads(spec_json)
+        except json.JSONDecodeError:
+            logger.warning("Stored mission %s is not valid JSON; skipped", name)
+            continue
+        if isinstance(spec, dict):
+            stored.append(StoredMission(name=str(name), spec=spec))
+    return stored

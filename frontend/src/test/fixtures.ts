@@ -3,8 +3,9 @@ import type { DroneStatus, MissionFramework } from "../features/drones/droneType
 // An ergodic mission that passed its preflight and waits for start_mission.
 export const readyMission: MissionFramework = {
   framework: "ergodic",
-  spec_schema: "ergodic/1",
+  spec_schema: "ergodic/3",
   load_service_path: "/uav_0/mission/ergodic/load",
+  list_service_path: "/uav_0/mission/ergodic/list",
   mission_id: "field-a",
   state: "READY",
   detail: "'field-a' ready; start_mission flies it",

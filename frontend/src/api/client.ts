@@ -1,4 +1,12 @@
-import type { ActionResponse, DroneCommand, DroneEvent, DroneStatus, GatewayHealth, TakeoffRequest } from "../features/drones/droneTypes";
+import type {
+  ActionResponse,
+  DroneCommand,
+  DroneEvent,
+  DroneStatus,
+  GatewayHealth,
+  StoredMission,
+  TakeoffRequest
+} from "../features/drones/droneTypes";
 
 export const gatewayUrl = import.meta.env.VITE_GATEWAY_URL ?? "http://localhost:8000";
 
@@ -16,7 +24,9 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     ...init
   });
   if (!response.ok) {
-    throw new Error(`Gateway request failed: ${response.status}`);
+    // FastAPI puts the reason in `detail`; show it rather than a bare status code.
+    const detail = await response.json().then((body) => body?.detail, () => undefined);
+    throw new Error(typeof detail === "string" ? detail : `Gateway request failed: ${response.status}`);
   }
   return response.json() as Promise<T>;
 }
@@ -38,5 +48,11 @@ export const gatewayClient = {
     requestJson<ActionResponse>(`/api/drones/${droneId}/missions/${framework}/load`, {
       method: "POST",
       body: JSON.stringify({ spec })
-    })
+    }),
+  // The specs a framework accepted on the drone, newest first; the drone is the mission library.
+  storedMissions: (droneId: string, framework: string) =>
+    requestJson<StoredMission[]>(`/api/drones/${droneId}/missions/${framework}/stored`),
+  // Downloads basemap and terrain tiles over a WGS84 box into the gateway's cache for offline use.
+  prefetchTiles: (box: { west: number; south: number; east: number; north: number }) =>
+    requestJson<{ tiles: number; failed: number }>("/api/tiles/prefetch", { method: "POST", body: JSON.stringify(box) })
 };

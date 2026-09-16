@@ -1,5 +1,4 @@
 export type Severity = "debug" | "info" | "warning" | "error";
-export type GatewayMode = "mock" | "ros2";
 // Which transition mullet_core is running while its state is TRANSITION.
 export type ActiveAction = "takeoff" | "land" | "return_home" | null;
 // Operator commands; each maps to one gateway route and one mullet_core action or service.
@@ -12,6 +11,8 @@ export interface MissionFramework {
   framework: string;
   spec_schema: string;
   load_service_path: string;
+  // mullet_interfaces/srv/ListMissions; empty when the framework keeps no library.
+  list_service_path?: string;
   mission_id: string;
   state: MissionState | string;
   detail: string;
@@ -20,6 +21,12 @@ export interface MissionFramework {
   preflight: string[];
   device: string;
   step_ms_p99: number;
+}
+
+// A spec a framework accepted earlier, from the drone's mission library.
+export interface StoredMission {
+  name: string;
+  spec: Record<string, unknown>;
 }
 
 export interface DroneStatus {
@@ -86,7 +93,6 @@ export interface ActionResponse {
 
 export interface GatewayHealth {
   ok: boolean;
-  mode: GatewayMode;
   version: string;
   timestamp: string;
 }

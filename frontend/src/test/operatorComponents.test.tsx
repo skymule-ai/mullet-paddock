@@ -5,7 +5,6 @@ import { ActionControlCenter } from "../components/ActionControlCenter";
 import { ControlSplitView } from "../components/ControlSplitView";
 import { DroneInfoCard } from "../components/DroneInfoCard";
 import { DroneList } from "../components/DroneList";
-import { MissionBuilder } from "../components/MissionBuilder";
 import { NavigationCanvas } from "../components/NavigationCanvas";
 import { OperatorCanvas } from "../components/OperatorCanvas";
 import { StateMachineGraph } from "../components/StateMachineGraph";
@@ -19,13 +18,18 @@ vi.mock("maplibre-gl", () => ({
   Map: class {
     touchZoomRotate = { disableRotation: () => undefined };
     on() {}
+    once() {}
+    getBearing() {
+      return 0;
+    }
     getSource() {
       return undefined;
     }
     remove() {}
   },
   Marker: class {},
-  LngLatBounds: class {}
+  LngLatBounds: class {},
+  NavigationControl: class {}
 }));
 
 const baseEvent: DroneEvent = {
@@ -220,28 +224,6 @@ describe("operator UI components", () => {
 
     expect(splitChildren[0]?.classList.contains("operator-canvas")).toBe(true);
     expect(splitChildren[1]?.classList.contains("navigation-canvas")).toBe(true);
-  });
-
-  it("renders the mission builder shell over the map", () => {
-    const { container } = render(<MissionBuilder />);
-
-    expect(container.querySelector(".mission-builder .drone-map")).toBeTruthy();
-    expect(screen.getByText("No mission frameworks discovered")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Deploy" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("#/");
-  });
-
-  it("shows the selected drone's frameworks and their preflight checklist", () => {
-    useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0" });
-    render(<MissionBuilder />);
-
-    expect(screen.getByRole("combobox", { name: "Mission framework" })).toBeTruthy();
-    expect(screen.getByText("READY")).toBeTruthy();
-    expect(screen.getByText("dry_run: ok (20 s)")).toBeTruthy();
-    // Deploy stays off until there is a spec to send.
-    expect(isDisabled("Deploy")).toBe(true);
-    fireEvent.change(screen.getByRole("textbox", { name: "Mission spec" }), { target: { value: "{}" } });
-    expect(isDisabled("Deploy")).toBe(false);
   });
 
   it("shows local and global position in the overlay", () => {

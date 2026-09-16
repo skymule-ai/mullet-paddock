@@ -11,7 +11,6 @@ async def test_health_returns_ok():
 
     assert response.status_code == 200
     assert response.json()["ok"] is True
-    assert response.json()["mode"] == "mock"
 
 
 @pytest.mark.anyio

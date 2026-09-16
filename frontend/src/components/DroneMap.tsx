@@ -5,11 +5,8 @@ import { useEffect, useRef } from "react";
 
 import { useDroneStore } from "../features/drones/droneStore";
 import type { DroneStatus } from "../features/drones/droneTypes";
+import { mapStyle } from "../features/missions/mapStyle";
 
-// Raster basemap. Point these at satellite imagery or an offline tile server for field work; the
-// attribution must follow the tile provider.
-const TILE_URL = import.meta.env.VITE_MAP_TILE_URL ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const TILE_ATTRIBUTION = import.meta.env.VITE_MAP_TILE_ATTRIBUTION ?? "© OpenStreetMap contributors";
 const DRONE_COLORS = ["#2563eb", "#db2777", "#16a34a", "#ea580c", "#7c3aed", "#0891b2"];
 const TRAIL_LAYER = "drone-trails";
 // Navigation pointer, tip up (north); each marker rotates it by the drone's heading.
@@ -55,8 +52,15 @@ function createDroneMarker(id: string, onSelect: () => void): DroneMarker {
   return { marker: new Marker({ element }), element, arrow };
 }
 
-export function DroneMap() {
+/**
+ * The fleet map. The dashboard uses it as is; the mission builder draws on it through `onReady`.
+ *
+ * @param props.onReady - Receives the map once its style has loaded.
+ */
+export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -64,14 +68,10 @@ export function DroneMap() {
 
     const map = new MapLibreMap({
       container,
-      style: {
-        version: 8,
-        sources: { basemap: { type: "raster", tiles: [TILE_URL], tileSize: 256, maxzoom: 19, attribution: TILE_ATTRIBUTION } },
-        layers: [{ id: "basemap", type: "raster", source: "basemap" }]
-      },
+      style: mapStyle(),
       center: [0, 20],
       zoom: 1.5,
-      // North-up only, so a marker's rotation is just the drone's heading.
+      // North-up by default; the mission builder's 3D view enables rotation and pitch.
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false
@@ -104,7 +104,7 @@ export function DroneMap() {
           markers.set(id, entry);
         }
         entry.marker.setLngLat([drone.lon, drone.lat]);
-        entry.arrow.style.transform = `rotate(${((drone.yaw ?? 0) * 180) / Math.PI}deg)`;
+        entry.arrow.style.transform = `rotate(${((drone.yaw ?? 0) * 180) / Math.PI - map.getBearing()}deg)`;
         entry.element.classList.toggle("drone-marker-selected", drone.id === selectedDroneId);
       }
       map.getSource<GeoJSONSource>(TRAIL_LAYER)?.setData({
@@ -129,7 +129,8 @@ export function DroneMap() {
       if (!frame) frame = requestAnimationFrame(render);
     };
 
-    map.on("load", () => {
+    // The style, not every tile: on a slow field link the builder must not wait for the basemap.
+    map.once("style.load", () => {
       map.addSource(TRAIL_LAYER, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({
         id: TRAIL_LAYER,
@@ -139,7 +140,10 @@ export function DroneMap() {
         paint: { "line-color": ["get", "color"], "line-width": 3, "line-opacity": 0.75 }
       });
       schedule();
+      onReadyRef.current?.(map);
     });
+    // A rotated map turns the heading arrows with it.
+    map.on("rotate", schedule);
     const unsubscribe = useDroneStore.subscribe(schedule);
     schedule();
 

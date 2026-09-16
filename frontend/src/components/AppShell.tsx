@@ -9,7 +9,7 @@ import type { ActionResponse, DroneCommand } from "../features/drones/droneTypes
 import { ConnectionBar } from "./ConnectionBar";
 import { ControlSplitView } from "./ControlSplitView";
 import { DroneList } from "./DroneList";
-import { MissionBuilder } from "./MissionBuilder";
+import { MissionBuilderPage } from "./missions/MissionBuilderPage";
 
 const TAKEOFF_ALTITUDE_M = 2.0;
 const MISSION_BUILDER_ROUTE = "#/mission-builder";
@@ -25,7 +25,6 @@ export function AppShell() {
   const {
     drones,
     events,
-    gateway,
     selectedDroneId,
     websocketConnected,
     lastUpdateAt,
@@ -103,12 +102,12 @@ export function AppShell() {
               Mission builder
             </a>
           )}
-          <ConnectionBar gateway={gateway} websocketConnected={websocketConnected} lastUpdateAt={lastUpdateAt} online={gatewayOnline} />
+          <ConnectionBar websocketConnected={websocketConnected} lastUpdateAt={lastUpdateAt} online={gatewayOnline} />
         </div>
       </header>
 
       {onMissionBuilder ? (
-        <MissionBuilder />
+        <MissionBuilderPage />
       ) : (
         <main className="workspace">
           <DroneList drones={droneList} selectedDroneId={selectedDroneId} onSelect={selectDrone} />

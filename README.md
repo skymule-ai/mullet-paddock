@@ -8,15 +8,15 @@ The browser does not publish PX4 or ROS 2 commands directly. Commands flow throu
 Browser UI -> FastAPI gateway -> ROS 2 action/service clients -> mullet_interfaces -> mullet_core -> PX4
 ```
 
-Mock mode runs without ROS 2, PX4, QGroundControl, `rclpy`, `px4_msgs`, `mullet_core`, or `mullet_interfaces` installed.
+There is no mock mode. Development flies the sibling `mullet_sitl_sim` (real PX4 SITL with `mullet_core`)
+through the same ROS 2 gateway a real drone uses; only `ROS_DOMAIN_ID` differs.
 
 ## Repository Layout
 
 ```text
 frontend/   React, Vite, TypeScript operator UI
-gateway/    FastAPI gateway with mock and ROS 2 adapters
-configs/    Example drone config
-docker/     Development Dockerfiles and compose file
+gateway/    FastAPI gateway with the ROS 2 adapter
+docker/     ROS 2 gateway Dockerfile and compose file
 ```
 
 ## Quick Start
@@ -27,33 +27,22 @@ Install dependencies locally:
 make install
 ```
 
-Run with Docker in mock mode:
-
-```bash
-make dev
-```
-
-Run the gateway in ROS 2 mode with Docker:
+Fly the simulator (needs `../mullet_sitl_sim` and Docker):
 
 ```bash
 cp .env.ros2.example .env.ros2
 mkdir -p gateway/vendor
 git clone git@github.com:skymule-ai/mullet-interfaces.git gateway/vendor/mullet_interfaces
-# Edit .env.ros2 so ROS_DOMAIN_ID matches the drone publisher if needed.
-make ros2-dev
+make sim-dev          # headless SITL fleet with mullet_core, then the ROS 2 gateway
+make frontend-dev     # another terminal
 ```
+
+Against a real drone, set `ROS_DOMAIN_ID` in `.env.ros2` to its domain and run `make ros2-dev`.
 
 If `gateway/vendor/mullet_interfaces` already exists, update it before rebuilding:
 
 ```bash
 git -C gateway/vendor/mullet_interfaces pull --ff-only
-```
-
-Or run services separately:
-
-```bash
-make gateway-dev
-make frontend-dev
 ```
 
 The gateway listens on `http://localhost:8000`.
@@ -73,21 +62,59 @@ The Action Control Center has five buttons: **Takeoff**, **Start mission**, **Ho
 **Return home**, and **Land**. Land is the only way down and works from any state. The
 emergency stop is the RC controller's kill switch, not this UI.
 
-The navigation map (MapLibre GL over OpenStreetMap raster tiles) shows every drone with a
-known global position as a heading arrow labelled with its id, plus a trail of its last
-~2 minutes. Click an arrow to select that drone. For satellite imagery or an offline tile
-server, set `VITE_MAP_TILE_URL` (an XYZ `{z}/{x}/{y}` template) and
-`VITE_MAP_TILE_ATTRIBUTION` for the frontend. OpenStreetMap's public tiles are fine for
-development but are not meant for heavy use.
+The navigation map (MapLibre GL) shows every drone with a known global position as a heading
+arrow labelled with its id, plus a trail of its last ~2 minutes. Click an arrow to select that
+drone. The basemap comes from free sources through the gateway's tile cache
+(`frontend/src/features/missions/mapStyle.ts`): OpenFreeMap vector tiles (roads, water,
+buildings with heights, city and street names) and AWS Terrain Tiles for 3D terrain. Esri
+World Imagery is an optional, online-only satellite layer: its terms do not allow caching it.
 
-**Mission builder** (top bar, or `#/mission-builder`) opens the fleet map full page with a
-floating panel. It lists the mission frameworks the selected drone advertises on
-`/mullet/mission_status` (e.g. `ergodic`), takes a spec as pasted or uploaded JSON, and
-**Deploy** hands it to the framework's `LoadMission` service. Loading never flies: the drone
-validates the spec, runs its preflight, and reports each check live in the panel. **Start
-mission** stays disabled, and the gateway refuses it, until a framework on that drone reports
-`READY` (or `PAUSED`, to resume). A map drawing editor that produces the same spec replaces
-the JSON box in a later step.
+**Mission builder** (top bar, or `#/mission-builder`) opens the map full page with a floating
+panel. Pick a drone discovered from its heartbeat, or **Offline (no drone)** to build a mission
+anywhere and download it, then a framework. A framework the drone does not advertise on
+`/mullet/mission_status`, or advertises at another spec schema, is greyed out and its tooltip
+says to update the drone. Under a framework, **Previous missions** lists the specs that drone
+accepted before (the drone keeps them): inspect one, edit a copy, or load it again.
+
+The ergodic builder (`ergodic/3`, single robot) works in four steps over the map:
+
+1. **Environment**: drag a rectangle, or click polygon points (click the first point or press
+   Enter to close). Drag corners to resize, the orange knob to rotate, the centre to move, and an
+   edge midpoint to add a vertex; double-click a vertex to remove it (never below three).
+2. **Obstacles**: rectangles, circles and polygons with a height each; double-click a centre to
+   delete. With **Map buildings as obstacles** (on by default) every basemap building touching
+   the environment becomes an obstacle at its mapped height, refreshed whenever the environment
+   changes. Buildings are read from the tiles on screen, so keep the environment in view at
+   street zoom. Fills are clipped against the environment for display only; the drone does the
+   avoiding.
+3. **Density**: click to place Gaussians and drag their handles (sigma and bearing), or generate a
+   random mixture (count, sigma range, altitude range). Each Gaussian shows its major and minor
+   axes, a solid 1-sigma and a dashed 2-sigma ring, and a heatmap follows every edit.
+4. **Mission**: id, command mode (`velocity`/`acceleration` planar, or `velocity_3d`/
+   `acceleration_3d`), duration, ceiling and vehicle limits, then **Deploy**.
+
+Undo/redo (Ctrl+Z / Ctrl+Shift+Z), erase all, open and download a spec file, and **Download
+this area for offline use** (basemap and terrain tiles into the gateway cache) are in the
+toolbar. The **3D view** adds terrain, 3D buildings, obstacle extrusions (amber when a 3D
+mission can fly over them under the ceiling), the ceiling and the density in altitude. It keeps
+the camera's centre and zoom when switching. In 3D, each obstacle carries a knob on top of its
+extrusion: drag it up or down to set the height (one undo step per drag). Each density blob is an
+ellipsoid with a dashed ground projection, a dashed drop line and a centre dot (no heatmap in 3D).
+Click the dot or the blob's outline to select it; only the selected blob shows its gizmo, so
+panning and clicking around never move a blob. The gizmo works in the fixed north/east/up frame:
+drag an N, E or Up arrow to move the blob along it, or a red, green or blue ring to rotate it
+around north, east or up. White tips on the blob's own axes stretch each sigma. Click the empty
+map or press Escape to deselect. Blobs are placed on the ground in 2D first and lifted in 3D. Orbit with Ctrl + middle-drag (or right-drag),
+or with the navigator in the top-right corner: zoom buttons, and a compass that resets north
+on click and turns and tilts the view on drag. All
+drawing happens in metres around an anchor with PX4's own azimuthal-equidistant projection
+(`features/missions/geo.ts`), and the spec is written in WGS84 for the drone to project around
+its EKF origin. The builder warns about what the drone would refuse; the drone decides.
+
+Loading never flies: the drone validates the spec, runs its preflight, and reports each check
+live in the panel. **Start mission** stays disabled, and the gateway refuses it, until a
+framework on that drone reports `READY` (or `PAUSED`, to resume); the ergodic framework also
+refuses to start unless the drone is inside the environment, clear of the safety margin.
 
 ## Gateway API
 
@@ -107,7 +134,14 @@ POST /api/drones/{drone_id}/hold
 GET  /api/drones/{drone_id}/events
 GET  /api/drones/{drone_id}/missions         the drone's mission frameworks and their preflight
 POST /api/drones/{drone_id}/missions/{framework}/load   body: {"spec": {...}}
+GET  /api/drones/{drone_id}/missions/{framework}/stored the specs the framework accepted, newest first
+GET  /api/tiles/{terrain|vector}/{z}/{x}/{y}          map tiles through the disk cache
+POST /api/tiles/prefetch                               body: {"west","south","east","north"}
 ```
+
+The tile cache lives in `MULLET_TILE_CACHE` (`.tile-cache/` in Docker). A tile is fetched once
+and served from disk afterwards; `prefetch` downloads a site's tiles up to zoom 15 for the
+field and refuses more than 5000 tiles.
 
 Each drone status also carries `missions`, so the WebSocket streams mission state with the
 heartbeat.
@@ -130,28 +164,13 @@ type GatewayMessage =
   | { type: "error"; data: { message: string } };
 ```
 
-## Mock Mode
-
-`MULLET_GATEWAY_MODE=mock` is the default. The mock adapter exposes three drones, `uav_0`,
-`uav_1`, and `uav_2`, starting disconnected in `IDLE` and spaced 5 m apart around PX4 SITL's
-default home (47.397971, 8.546164), so mock and SITL fleets show up in the same place.
-
-It simulates the whole workflow with moving positions: takeoff climbs, a mission flies a slow
-circle, return home flies back at 2 m/s, and land descends and disarms. It publishes the same
-states and `can_*` flags that `mullet_core` would.
-
-That in-process mock needs no ROS and suits UI work and unit tests. For the real thing, the
-**live mock** (`make sim-dev`, see [Running Against Dockerized SITL](#running-against-dockerized-sitl))
-runs PX4 SITL drones with their own `mullet_core` headless, and the ROS 2 gateway flies them:
-states, timings and refusals are the drone's own.
-
 ## ROS 2 Integration Notes
 
 `Ros2DroneAdapter` discovers drones from `/mullet/heartbeat` and sends commands with `rclpy`
 action clients (takeoff, land, return home) and `std_srvs/Trigger` clients (start mission,
 hold), on the paths each heartbeat advertises. A command returns as soon as `mullet_core`
-accepts or rejects it; progress arrives through the heartbeat. ROS imports are lazy, so mock
-mode never needs them.
+accepts or rejects it; progress arrives through the heartbeat. ROS imports are lazy, so the
+unit tests (`make test`) need no ROS.
 
 For ROS 2 Docker development, `make ros2-dev` builds a Jazzy-based gateway image (the whole MULLET stack is ROS 2 Jazzy), runs it with host networking, copies the local `gateway/vendor/mullet_interfaces` checkout into the image, builds only that shared interface package, installs the gateway into a venv that sees the system `rclpy`, sources `/opt/ros/jazzy/setup.bash`, then sources `/ros_ws/install/setup.bash`. Set `ROS_DOMAIN_ID` in `.env.ros2` to match the drone publisher: `99` for the X500, `42` for the local simulator (`make sim-dev` passes it to the simulator too).
 
@@ -165,7 +184,7 @@ Connect semantics in ROS 2 mode are limited to gateway monitoring. Connect must 
 
 ## Running Against Dockerized SITL
 
-The sibling `mullet_sitl_sim` repo is the paddock's **live mock**: real PX4 SITL drones (PX4
+The sibling `mullet_sitl_sim` repo is the paddock's development fleet: real PX4 SITL drones (PX4
 1.17, like the Pixhawks), each with its own `mullet_core`, on the ROS domain the gateway joins.
 
 ### 1. Bring it up
@@ -197,14 +216,15 @@ PX4 target      target_system N+1
 Verify in order:
 
 ```bash
-curl -s localhost:8000/api/health   # mode must be "ros2"; "mock" means MULLET_GATEWAY_MODE did not take
+curl -s localhost:8000/api/health
 curl -s localhost:8000/api/drones   # uav_1 (and uav_2)
 ```
 
 An empty drone list means a `ROS_DOMAIN_ID` mismatch or no running `mullet_core`, not a gateway
 fault. Discovery is heartbeat-only.
 
-The same bring-up backs an opt-in live test, skipped by default:
+The same bring-up backs a live test. `make test-sitl` brings the simulator and a detached gateway
+up, runs it and tears everything down; against an already running `make sim-dev`:
 
 ```bash
 MULLET_SITL_LIVE=1 gateway/.venv/bin/python -m pytest gateway/tests/test_sitl_live.py
@@ -224,7 +244,9 @@ IDLE -> TRANSITION (takeoff) -> HOLD -> MISSION -> HOLD -> TRANSITION (return_ho
 holds in place and the state panel says the command stream is stale. To see it move, run a
 mission framework against the drone (the ergodic MPPI's mission container with
 `DRONE_ID=uav_1`, then deploy a spec from the Mission Builder), or stream a constant velocity by
-hand:
+hand. The paddock never launches a framework: each one owns its tests, and the paddock only waits
+for its confirmation (a `READY` mission status after the framework's own preflight) before
+`start-mission`. Without one, Mission Builder has nothing to deploy to.
 
 ```bash
 docker exec -it mullet_px4_sitl bash -lc 'source /scripts/sourcefile.sh && \
@@ -302,23 +324,19 @@ cd gateway && .venv/bin/python -m pytest tests/test_drones_api.py
 cd frontend && npm test -- --run src/test/droneUtils.test.ts
 ```
 
-### By hand in mock mode
+### By hand against the sim
 
-Mock mode is the default and needs no ROS 2, Docker, or simulator, so it is the cheap loop for
-exercising the API. Its three drones start disconnected:
+With `make sim-dev` up, the fleet is `uav_1` and `uav_2`:
 
 ```bash
-make gateway-dev &   # or: make dev, which adds the UI on :5173
-
 curl -s localhost:8000/api/health
 curl -s localhost:8000/api/drones
-curl -sX POST localhost:8000/api/drones/uav_0/connect
-curl -sX POST localhost:8000/api/drones/uav_0/takeoff -H 'content-type: application/json' -d '{"altitude_m": 2.0}'
-curl -s localhost:8000/api/drones/uav_0            # poll: TRANSITION -> HOLD
-curl -sX POST localhost:8000/api/drones/uav_0/start-mission
-curl -sX POST localhost:8000/api/drones/uav_0/return-home
-curl -sX POST localhost:8000/api/drones/uav_0/land
-curl -s localhost:8000/api/drones/uav_0/events
+curl -sX POST localhost:8000/api/drones/uav_1/connect
+curl -sX POST localhost:8000/api/drones/uav_1/takeoff -H 'content-type: application/json' -d '{"altitude_m": 3.0}'
+curl -s localhost:8000/api/drones/uav_1            # poll: TRANSITION -> HOLD
+curl -sX POST localhost:8000/api/drones/uav_1/return-home
+curl -sX POST localhost:8000/api/drones/uav_1/land
+curl -s localhost:8000/api/drones/uav_1/events
 ```
 
 Things that fail quietly or waste a run:
@@ -326,11 +344,8 @@ Things that fail quietly or waste a run:
 - `takeoff` requires a JSON body (`TakeoffRequest`); a bare `POST` returns 422. Every other command
   takes no body.
 - A rejected command is still HTTP 200 with `accepted: false`, so assert on the body, not the status.
-  `takeoff` before `connect` answers "Drone must be connected first". Only an unknown `drone_id`
-  (404) or a bad body (422) is an HTTP error.
-- `GET /api/health` reports the *effective* mode. An unrecognized `MULLET_GATEWAY_MODE` silently
-  falls back to `mock`.
+  Only an unknown `drone_id` (404) or a bad body (422) is an HTTP error.
 - `/docs` and `/openapi.json` are served. Read the payload shapes there rather than guessing.
-- ROS 2 mode only: a drone disappears from `/api/drones` one second after its last heartbeat.
+- A drone disappears from `/api/drones` one second after its last heartbeat.
 
 Future work: generate TypeScript API types from the FastAPI OpenAPI schema once the gateway contract stabilizes.
