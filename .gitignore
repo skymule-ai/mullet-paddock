@@ -22,6 +22,9 @@ coverage/
 # Local ROS 2 interface checkout
 gateway/vendor/mullet_interfaces/
 
+# Offline map tiles (docker/docker-compose.ros2.yaml)
+.tile-cache/
+
 # Logs and OS files
 *.log
 .DS_Store

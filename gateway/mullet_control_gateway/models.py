@@ -27,6 +27,8 @@ class MissionFramework(BaseModel):
     framework: str
     spec_schema: str
     load_service_path: str
+    # mullet_interfaces/srv/ListMissions: the specs this framework accepted on the drone.
+    list_service_path: str = ""
     mission_id: str = ""
     state: str
     detail: str = ""
@@ -91,7 +93,14 @@ class TakeoffRequest(BaseModel):
 
 
 class LoadMissionRequest(BaseModel):
-    # The framework's own spec document (e.g. ergodic/1); the drone validates it.
+    # The framework's own spec document (e.g. ergodic/2); the drone validates it.
+    spec: dict[str, Any]
+
+
+class StoredMission(BaseModel):
+    """A spec a mission framework accepted earlier, kept in the drone's mission library."""
+
+    name: str
     spec: dict[str, Any]
 
 
@@ -105,7 +114,6 @@ class ActionResponse(BaseModel):
 
 class GatewayHealth(BaseModel):
     ok: bool
-    mode: Literal["mock", "ros2"]
     version: str = "0.1.0"
     timestamp: str = Field(default_factory=utc_now_iso)
 

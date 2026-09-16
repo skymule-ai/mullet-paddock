@@ -1,5 +1,6 @@
 import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,6 +10,7 @@ from mullet_control_gateway.main import create_app
 @pytest.mark.anyio
 async def test_fleet_websocket_receives_enveloped_messages():
     app = create_app()
+    app.state.adapter._status_from_heartbeat(SimpleNamespace(schema_version=3, drone_id="uav_1"))
     sent_messages = []
     receive_messages = asyncio.Queue()
     await receive_messages.put({"type": "websocket.connect"})
@@ -38,6 +40,5 @@ async def test_fleet_websocket_receives_enveloped_messages():
     payloads = [json.loads(message["text"]) for message in sent_messages if message["type"] == "websocket.send"]
     assert sent_messages[0]["type"] == "websocket.accept"
     assert payloads[0]["type"] == "gateway_status"
-    assert payloads[0]["data"]["mode"] == "mock"
     assert payloads[1]["type"] == "drone_status"
-    assert payloads[1]["data"]["id"] == "uav_0"
+    assert payloads[1]["data"]["id"] == "uav_1"

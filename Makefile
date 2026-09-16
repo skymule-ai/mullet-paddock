@@ -1,6 +1,6 @@
-.PHONY: install dev ros2-dev ros2-down sim-dev sim-down frontend-dev gateway-dev test lint build
+.PHONY: install ros2-dev ros2-down sim-dev sim-down frontend-dev test test-sitl lint build
 
-# Live mock: the sibling mullet_sitl_sim flies real PX4 SITL drones with mullet_core, headless.
+# Development runs against the sibling mullet_sitl_sim flies real PX4 SITL drones with mullet_core, headless.
 MULLET_SITL_DIR ?= ../mullet_sitl_sim
 SIM_CONFIG ?= config/paddock.yaml
 ROS2_DOMAIN = $(shell sed -n 's/^ROS_DOMAIN_ID=//p' .env.ros2 2>/dev/null)
@@ -8,9 +8,6 @@ ROS2_DOMAIN = $(shell sed -n 's/^ROS_DOMAIN_ID=//p' .env.ros2 2>/dev/null)
 install:
 	cd gateway && python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 	cd frontend && npm install
-
-dev:
-	docker compose -f docker/docker-compose.dev.yaml up --build
 
 ros2-dev:
 	@if [ ! -f .env.ros2 ]; then echo "Missing .env.ros2. Copy .env.ros2.example to .env.ros2."; exit 1; fi
@@ -32,12 +29,19 @@ sim-down:
 frontend-dev:
 	cd frontend && npm run dev
 
-gateway-dev:
-	cd gateway && .venv/bin/python -m uvicorn mullet_control_gateway.main:app --reload --host 0.0.0.0 --port 8000
-
 test:
 	cd gateway && .venv/bin/python -m pytest
 	cd frontend && npm test
+
+# Simulator up, gateway detached, live test, everything down again whatever the result.
+test-sitl:
+	@if [ ! -f .env.ros2 ]; then echo "Missing .env.ros2. Copy .env.ros2.example to .env.ros2."; exit 1; fi
+	$(MULLET_SITL_DIR)/run.sh --headless --config $(SIM_CONFIG) --domain $(or $(ROS2_DOMAIN),42) \
+	  && docker compose --env-file .env.ros2 -f docker/docker-compose.ros2.yaml up -d --build \
+	  && timeout 60 sh -c 'until curl -sf localhost:8000/api/health >/dev/null; do sleep 1; done' \
+	  && (cd gateway && MULLET_SITL_LIVE=1 .venv/bin/python -m pytest tests/test_sitl_live.py); \
+	  status=$$?; docker compose --env-file .env.ros2 -f docker/docker-compose.ros2.yaml down; \
+	  $(MULLET_SITL_DIR)/stop.sh; exit $$status
 
 lint:
 	cd frontend && npm run lint
