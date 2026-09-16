@@ -4,10 +4,14 @@ from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from ..models import ActionResponse, DroneEvent, DroneRemoved, DroneStatus, TakeoffRequest
+from ..models import ActionResponse, DroneEvent, DroneRemoved, DroneStatus, StoredMission, TakeoffRequest
 
 
 StatusCallback = Callable[[DroneStatus | DroneEvent | DroneRemoved], Awaitable[None]]
+
+
+class DroneServiceUnavailable(RuntimeError):
+    """A drone-side service the request needs cannot be reached right now."""
 
 
 class DroneAdapter(ABC):
@@ -50,6 +54,16 @@ class DroneAdapter(ABC):
     @abstractmethod
     async def load_mission(self, drone_id: str, framework: str, spec: dict[str, Any]) -> ActionResponse:
         """Hands `spec` to the drone's `framework`; acceptance only starts its preflight."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def list_stored_missions(self, drone_id: str, framework: str) -> list[StoredMission]:
+        """Lists the specs `framework` accepted on the drone, newest first.
+
+        Raises:
+            KeyError: The drone is unknown.
+            DroneServiceUnavailable: The framework or its library service is unreachable.
+        """
         raise NotImplementedError
 
     @abstractmethod

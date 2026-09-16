@@ -15,10 +15,7 @@ async def fleet_websocket(websocket: WebSocket) -> None:
     await manager.connect(websocket)
     try:
         await websocket.send_json(
-            GatewayMessage(
-                type="gateway_status",
-                data=GatewayHealth(ok=True, mode=app.state.settings.mode),
-            ).model_dump(mode="json")
+            GatewayMessage(type="gateway_status", data=GatewayHealth(ok=True)).model_dump(mode="json")
         )
         for status in await adapter.list_drones():
             await websocket.send_json(GatewayMessage(type="drone_status", data=status).model_dump(mode="json"))

@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 
-from ..adapters.base import DroneAdapter
+from ..adapters.base import DroneAdapter, DroneServiceUnavailable
 from ..models import (
     ActionResponse,
     DroneEvent,
     DroneStatus,
     LoadMissionRequest,
     MissionFramework,
+    StoredMission,
     TakeoffRequest,
 )
 
@@ -113,6 +114,16 @@ async def load_mission(
         return await adapter_from(request).load_mission(drone_id, framework, payload.spec)
     except KeyError as exc:
         raise not_found(drone_id) from exc
+
+
+@router.get("/{drone_id}/missions/{framework}/stored", response_model=list[StoredMission])
+async def stored_missions(drone_id: str, framework: str, request: Request) -> list[StoredMission]:
+    try:
+        return await adapter_from(request).list_stored_missions(drone_id, framework)
+    except KeyError as exc:
+        raise not_found(drone_id) from exc
+    except DroneServiceUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.post("/{drone_id}/hold", response_model=ActionResponse)

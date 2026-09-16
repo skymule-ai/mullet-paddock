@@ -1,5 +1,4 @@
 import asyncio
-import math
 import threading
 import time
 from types import SimpleNamespace
@@ -8,8 +7,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 import mullet_control_gateway.main as gateway_main
-from mullet_control_gateway.adapters.mock_adapter import HOME_LAT_DEG, HOME_LON_DEG
-from mullet_control_gateway.adapters.ros2_adapter import Ros2DroneAdapter
+from mullet_control_gateway.adapters.ros2_adapter import Ros2DroneAdapter, _stored_missions
 from mullet_control_gateway.main import create_app
 from mullet_control_gateway.settings import Settings
 
@@ -63,31 +61,17 @@ async def wait_for_ros2_status(adapter: Ros2DroneAdapter, drone_id: str):
     raise AssertionError(f"Timed out waiting for {drone_id}")
 
 
-async def wait_for_status(client: AsyncClient, drone_id: str, predicate, timeout_s: float = 6.0) -> dict:
-    deadline = time.monotonic() + timeout_s
-    while True:
-        status = (await client.get(f"/api/drones/{drone_id}")).json()
-        if predicate(status):
-            return status
-        if time.monotonic() > deadline:
-            raise AssertionError(f"Timed out; last state {status['state']} / {status['active_action']}")
-        await asyncio.sleep(0.05)
-
-
 async def command(client: AsyncClient, drone_id: str, name: str, **body) -> dict:
     return (await client.post(f"/api/drones/{drone_id}/{name}", json=body or None)).json()
-
-
-async def load(client: AsyncClient, drone_id: str, framework: str, spec: dict) -> dict:
-    return (await client.post(f"/api/drones/{drone_id}/missions/{framework}/load", json={"spec": spec})).json()
 
 
 def mission_status(**overrides):
     fields = {
         "drone_id": "uav_0",
         "framework": "ergodic",
-        "spec_schema": "ergodic/1",
+        "spec_schema": "ergodic/2",
         "load_service_path": "/uav_0/mission/ergodic/load",
+        "list_service_path": "/uav_0/mission/ergodic/list",
         "mission_id": "field-a",
         "state_label": "READY",
         "detail": "ready",
@@ -142,14 +126,19 @@ class FakeRclpy:
 
 
 @pytest.fixture
-async def client():
-    async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://test") as async_client:
+def app():
+    return create_app()
+
+
+@pytest.fixture
+async def client(app):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as async_client:
         yield async_client
 
 
 @pytest.fixture
 async def ros2_adapter():
-    adapter = Ros2DroneAdapter(Settings(mode="ros2"))
+    adapter = Ros2DroneAdapter(Settings())
     try:
         yield adapter
     finally:
@@ -157,117 +146,74 @@ async def ros2_adapter():
         await asyncio.sleep(0)
 
 
-# --- Mock fleet -------------------------------------------------------------------------
+# --- Routes ----------------------------------------------------------------------------
+# httpx's ASGITransport skips the lifespan, so ROS never starts; heartbeats are fed by hand.
 
 
 @pytest.mark.anyio
-async def test_mock_fleet_starts_idle_around_sitl_home(client: AsyncClient):
-    drones = (await client.get("/api/drones")).json()
-
-    assert [drone["id"] for drone in drones] == ["uav_0", "uav_1", "uav_2"]
-    assert all(drone["state"] == "IDLE" for drone in drones)
-    assert drones[0]["global_position_valid"] is True
-    assert drones[0]["lat"] == pytest.approx(HOME_LAT_DEG)
-    assert drones[0]["lon"] == pytest.approx(HOME_LON_DEG)
-    assert drones[1]["lon"] > drones[0]["lon"]  # Spawned 5 m east.
-    assert drones[0]["can_takeoff"] is True
-    assert drones[0]["can_land"] is False
+async def test_unknown_drone_is_404(client: AsyncClient):
+    assert (await client.get("/api/drones/uav_0")).status_code == 404
+    assert (await client.post("/api/drones/uav_0/hold")).status_code == 404
 
 
 @pytest.mark.anyio
-async def test_connect_does_not_change_px4_state(client: AsyncClient):
+async def test_connect_does_not_change_px4_state(app, client: AsyncClient):
+    app.state.adapter._status_from_heartbeat(heartbeat())
     response = await client.post("/api/drones/uav_0/connect")
 
     assert response.status_code == 200
     assert response.json()["accepted"] is True
     status = (await client.get("/api/drones/uav_0")).json()
-    assert status["connected"] is True
     assert status["armed"] is False
     assert status["offboard"] is False
 
 
 @pytest.mark.anyio
-async def test_commands_require_connection(client: AsyncClient):
-    response = await command(client, "uav_0", "takeoff", altitude_m=2.0)
+async def test_takeoff_requires_a_body(app, client: AsyncClient):
+    app.state.adapter._status_from_heartbeat(heartbeat())
 
-    assert response["accepted"] is False
-    assert "connected" in response["message"]
-
-
-@pytest.mark.anyio
-async def test_mock_commands_rejected_outside_their_states(client: AsyncClient):
-    await client.post("/api/drones/uav_0/connect")
-
-    land = await command(client, "uav_0", "land")
-    mission = await command(client, "uav_0", "start-mission")
-    hold = await command(client, "uav_0", "hold")
-    return_home = await command(client, "uav_0", "return-home")
-
-    assert land["accepted"] is False and land["message"] == "vehicle is not armed"
-    # The gateway's mission interlock answers before mullet_core's own state gate.
-    assert mission["accepted"] is False and "load a mission first" in mission["message"]
-    assert hold["accepted"] is False
-    assert return_home["accepted"] is False
+    assert (await client.post("/api/drones/uav_0/takeoff")).status_code == 422
 
 
 @pytest.mark.anyio
-async def test_mock_workflow_takeoff_mission_hold_return_home_land(client: AsyncClient):
-    await client.post("/api/drones/uav_0/connect")
+async def test_start_mission_needs_a_ready_framework(app, client: AsyncClient):
+    adapter = app.state.adapter
+    adapter._status_from_heartbeat(heartbeat(state_label="HOLD", can_start_mission=True))
 
-    assert (await command(client, "uav_0", "takeoff", altitude_m=2.0))["accepted"] is True
-    assert (await command(client, "uav_0", "takeoff", altitude_m=2.0))["accepted"] is False
-    transition = (await client.get("/api/drones/uav_0")).json()
-    assert transition["state"] == "TRANSITION"
-    assert transition["active_action"] == "takeoff"
-    assert transition["can_land"] is True
-
-    holding = await wait_for_status(client, "uav_0", lambda status: status["state"] == "HOLD")
-    assert holding["z"] == pytest.approx(-2.0)
-    assert holding["can_start_mission"] is True
-    assert holding["missions"][0]["state"] == "EMPTY"
-
-    # Nothing starts until a framework has prepared and checked a mission.
     refused = await command(client, "uav_0", "start-mission")
     assert refused["accepted"] is False and "load a mission first" in refused["message"]
-    wrong = await load(client, "uav_0", "ergodic", {"schema": "other/1"})
-    assert wrong["accepted"] is False and "ergodic/1" in wrong["message"]
-    assert (await load(client, "uav_0", "herding", {"schema": "ergodic/1"}))["accepted"] is False
-    assert (await load(client, "uav_0", "ergodic", {"schema": "ergodic/1", "mission_id": "field-a"}))["accepted"] is True
-    ready = await wait_for_status(client, "uav_0", lambda status: status["missions"][0]["state"] == "READY")
-    assert ready["missions"][0]["mission_id"] == "field-a"
-    assert (await client.get("/api/drones/uav_0/missions")).json()[0]["preflight"][0] == "spec: ok"
 
-    assert (await command(client, "uav_0", "start-mission"))["accepted"] is True
-    moved = await wait_for_status(
-        client, "uav_0", lambda status: math.hypot(status["x"], status["y"]) > 0.5
-    )
-    assert moved["state"] == "MISSION"
-    assert moved["missions"][0]["state"] == "RUNNING"
-    assert moved["lat"] != pytest.approx(HOME_LAT_DEG, abs=1e-7) or moved["lon"] != pytest.approx(HOME_LON_DEG, abs=1e-7)
-
-    assert (await command(client, "uav_0", "hold"))["accepted"] is True
-    held = (await client.get("/api/drones/uav_0")).json()
-    assert held["state"] == "HOLD"
-    assert held["missions"][0]["state"] == "PAUSED"
-
-    assert (await command(client, "uav_0", "return-home"))["accepted"] is True
-    home = await wait_for_status(client, "uav_0", lambda status: status["state"] == "HOLD")
-    assert home["x"] == 0.0 and home["y"] == 0.0
-
-    assert (await command(client, "uav_0", "land"))["accepted"] is True
-    landed = await wait_for_status(client, "uav_0", lambda status: status["state"] == "IDLE")
-    assert landed["armed"] is False
-    assert landed["z"] == 0.0
-    assert landed["can_takeoff"] is True
+    await adapter._process_mission_status_on_loop(mission_status())
+    adapter._status_from_heartbeat(heartbeat(state_label="HOLD", can_start_mission=True))
+    assert (await client.get("/api/drones/uav_0/missions")).json()[0]["state"] == "READY"
+    # Past the interlock, the command reaches the adapter, which has no ROS here.
+    passed = await command(client, "uav_0", "start-mission")
+    assert passed["accepted"] is False and "not running" in passed["message"]
 
 
 @pytest.mark.anyio
-async def test_events_endpoint_returns_events(client: AsyncClient):
-    await client.post("/api/drones/uav_0/connect")
+async def test_stored_missions_need_the_drone_and_its_library(app, client: AsyncClient):
+    assert (await client.get("/api/drones/uav_0/missions/ergodic/stored")).status_code == 404
+
+    app.state.adapter._status_from_heartbeat(heartbeat())
+    response = await client.get("/api/drones/uav_0/missions/ergodic/stored")
+    # No ROS in the route tests: the library is unreachable, which is a 503, not an empty list.
+    assert response.status_code == 503 and "not running" in response.json()["detail"]
+
+
+def test_stored_missions_skip_files_that_are_not_specs():
+    stored = _stored_missions(["b", "bad", "list", "a"], ['{"mission_id": "b"}', "{", "[1]", '{"mission_id": "a"}'])
+
+    assert [(mission.name, mission.spec["mission_id"]) for mission in stored] == [("b", "b"), ("a", "a")]
+
+
+@pytest.mark.anyio
+async def test_events_endpoint_returns_events(app, client: AsyncClient):
+    app.state.adapter._status_from_heartbeat(heartbeat())
     response = await client.get("/api/drones/uav_0/events")
 
     assert response.status_code == 200
-    assert response.json()[0]["message"] == "Connected to mock drone telemetry"
+    assert isinstance(response.json(), list)
 
 
 # --- ROS 2 adapter ----------------------------------------------------------------------
@@ -329,7 +275,7 @@ async def test_ros2_commands_without_ros_runtime_are_rejected(ros2_adapter: Ros2
 async def test_ros2_load_mission_without_ros_runtime_is_rejected(ros2_adapter: Ros2DroneAdapter):
     ros2_adapter._status_from_heartbeat(heartbeat(), now=time.monotonic())
 
-    response = await ros2_adapter.load_mission("uav_0", "ergodic", {"schema": "ergodic/1"})
+    response = await ros2_adapter.load_mission("uav_0", "ergodic", {"schema": "ergodic/2"})
 
     assert response.accepted is False and "not running" in response.message
 
@@ -345,6 +291,7 @@ async def test_ros2_mission_status_rides_on_the_drone_status(ros2_adapter: Ros2D
 
     assert [mission.state for mission in status.missions] == ["READY"]
     assert status.missions[0].load_service_path == "/uav_0/mission/ergodic/load"
+    assert status.missions[0].list_service_path == "/uav_0/mission/ergodic/list"
     assert status.missions[0].preflight == ["spec: ok", "device: ok gpu p99 13.5 ms"]
     # Later heartbeats keep carrying the framework; one that goes quiet drops out.
     assert adapter._status_from_heartbeat(heartbeat()).missions[0].mission_id == "field-a"
@@ -403,7 +350,7 @@ async def test_ros2_shutdown_tears_down_runtime_resources(ros2_adapter: Ros2Dron
 
 
 def test_ros2_shutdown_is_idempotent_before_setup():
-    adapter = Ros2DroneAdapter(Settings(mode="ros2"))
+    adapter = Ros2DroneAdapter(Settings())
 
     adapter.shutdown_ros()
     adapter.shutdown_ros()
@@ -417,7 +364,7 @@ def test_ros2_shutdown_is_idempotent_before_setup():
 async def test_ros2_adapter_lifespan_starts_and_stops(monkeypatch):
     class RecordingRos2Adapter(Ros2DroneAdapter):
         def __init__(self) -> None:
-            super().__init__(Settings(mode="ros2"))
+            super().__init__(Settings())
             self.setup_calls = 0
             self.shutdown_calls = 0
 
@@ -428,7 +375,7 @@ async def test_ros2_adapter_lifespan_starts_and_stops(monkeypatch):
             self.shutdown_calls += 1
 
     adapter = RecordingRos2Adapter()
-    monkeypatch.setattr(gateway_main, "get_settings", lambda: Settings(mode="ros2"))
+    monkeypatch.setattr(gateway_main, "get_settings", lambda: Settings())
     monkeypatch.setattr(gateway_main, "create_adapter", lambda settings: adapter)
 
     app = gateway_main.create_app()

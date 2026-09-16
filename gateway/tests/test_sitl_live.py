@@ -77,11 +77,15 @@ def square_mission(lat: float, lon: float) -> dict[str, Any]:
 
 def test_fly_a_simulated_drone_through_the_gateway() -> None:
     with httpx.Client(base_url=URL, timeout=30.0) as client:
-        assert client.get("/api/health").json()["mode"] == "ros2"
         drone = wait_for(client, lambda d: d.get("can_takeoff"), 60, f"{DRONE} discovered and ready to take off")
         assert post(client, "connect")["accepted"]
 
-        assert post(client, "takeoff", {"altitude_m": 3.0})["accepted"]
+        # Right after boot mullet_core can advertise can_takeoff while still rejecting takeoff with
+        # "PX4 telemetry is not ready", so a fresh `make test-sitl` retries for a few seconds.
+        deadline = time.monotonic() + 30
+        while not (takeoff := post(client, "takeoff", {"altitude_m": 3.0}))["accepted"]:
+            assert time.monotonic() < deadline, takeoff["message"]
+            time.sleep(1.0)
         try:
             drone = wait_for(client, lambda d: d["state"] == "HOLD", 60, "HOLD after takeoff")
 
