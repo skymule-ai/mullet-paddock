@@ -6,18 +6,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .adapters import MockDroneAdapter, Ros2DroneAdapter
-from .adapters.base import DroneAdapter
+from .adapters import Ros2DroneAdapter
 from .models import DroneEvent, DroneRemoved, DroneStatus, GatewayMessage
-from .routes import drones, health, websocket
+from .routes import drones, health, tiles, websocket
 from .settings import Settings, get_settings
 from .websocket_manager import WebSocketManager
 
 
-def create_adapter(settings: Settings) -> DroneAdapter:
-    if settings.mode == "ros2":
-        return Ros2DroneAdapter(settings)
-    return MockDroneAdapter()
+def create_adapter(settings: Settings) -> Ros2DroneAdapter:
+    return Ros2DroneAdapter(settings)
 
 
 def create_app() -> FastAPI:
@@ -38,13 +35,11 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        if isinstance(adapter, Ros2DroneAdapter):
-            adapter.setup_ros()
+        adapter.setup_ros()
         try:
             yield
         finally:
-            if isinstance(adapter, Ros2DroneAdapter):
-                adapter.shutdown_ros()
+            adapter.shutdown_ros()
 
     app = FastAPI(title="Mullet Control Gateway", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
@@ -61,6 +56,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(drones.router)
+    app.include_router(tiles.router)
     app.include_router(websocket.router)
     return app
 

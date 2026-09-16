@@ -29,11 +29,10 @@ outside this webapp.
 ## Architecture
 
 - `gateway/mullet_control_gateway/` — FastAPI app (`main.py`), `routes/` (drones,
-  websocket, health), `models.py` (Pydantic `DroneStatus`/`DroneEvent`/`ActionResponse`),
+  websocket, health, tiles), `models.py` (Pydantic `DroneStatus`/`DroneEvent`/`ActionResponse`),
   `drone_registry.py`, `websocket_manager.py`, `audit_log.py`, `settings.py`.
-- `gateway/mullet_control_gateway/adapters/` — the swap point. `base.py` defines the
-  `DroneAdapter` protocol; `mock_adapter.py` and `ros2_adapter.py` implement it. Routes talk
-  to the protocol, never to a concrete adapter.
+- `gateway/mullet_control_gateway/adapters/` — `base.py` defines the `DroneAdapter` protocol;
+  `ros2_adapter.py` implements it. Routes talk to the protocol, never to the concrete adapter.
 - `frontend/src/features/drones/` — `droneStore.ts` (state), `droneTypes.ts` (wire types),
   `droneUtils.ts` (action availability), `stateMachine.ts` (the four-state drone model and
   the operator's next options).
@@ -46,28 +45,46 @@ outside this webapp.
   locates its web worker from its own bundle URL, which Vite's bundling breaks: `main.tsx`
   sets it with `setWorkerUrl(... ?worker&url)` and `vite.config.ts` builds workers as ES
   modules. Tests mock `maplibre-gl` because jsdom has no WebGL.
-- `frontend/src/components/MissionBuilder.tsx` — deploys a spec to one of the selected drone's
-  mission frameworks and shows its `MissionStatus` preflight. Frameworks are discovered from
-  `/mullet/mission_status` (gateway: `Ros2DroneAdapter._frameworks`) and ride on each
-  `DroneStatus.missions`; the gateway refuses `start-mission` unless one is `READY` or
-  `PAUSED`, and `getActionAvailability` mirrors that gate.
+- `frontend/src/components/missions/` — the Mission Builder. `MissionBuilderPage.tsx` hosts the
+  map and the floating panel; `DroneFrameworkPanel.tsx` picks a drone (or offline) and a
+  framework, greying out one the drone does not advertise at the builder's schema, and lists
+  the drone's stored missions;   `ergodic/` is the `ergodic/3` builder (`ErgodicBuilder.tsx`
+  panel, `ergodicLayers.ts` MapLibre rendering, `useMapEditor.ts` pointer tools,
+  `useHeightHandles.ts` the 3D height knobs and blob ellipsoid overlay, DOM over the map placed with the internal
+  `map._camera.transform` because MapLibre projects nothing above the ground publicly). Frameworks
+  are discovered from `/mullet/mission_status` (gateway: `Ros2DroneAdapter._frameworks`) and
+  ride on each `DroneStatus.missions`; the gateway refuses `start-mission` unless one is
+  `READY` or `PAUSED`, and `getActionAvailability` mirrors that gate.
+- `frontend/src/features/missions/` — the builder's logic, all pure and unit-tested:
+  `frameworks.ts` (registry and availability), `geo.ts` (PX4 map projection), `mapStyle.ts`
+  (the shared basemap), and `ergodic/` (`draft.ts` shapes and edits, `draftStore.ts` undo
+  history, `gmm.ts` density and the safety margin, `ellipsoid.ts` the 3D blob frame, `spec.ts` the `ergodic/3` document and
+  warnings). `gmm.ts` mirrors `inflation_radius`, the grid resolutions and `MAX_GRID_CELLS` of
+  the ergodic framework's `deploy/`; change them together.
+- `gateway/mullet_control_gateway/routes/tiles.py` — the map tile disk cache and offline
+  prefetch (AWS Terrain Tiles, OpenFreeMap). Satellite imagery is never proxied.
 - Pages are picked by the URL hash in `AppShell.tsx` (`#/mission-builder`); there is no router.
-- `docker/`, `configs/`, `Makefile` — dev environments and the example drone config.
+- `docker/`, `Makefile` — the ROS 2 gateway image, compose, and the simulator bring-up.
 
-## Mock-first
+## SITL-first
 
-`MULLET_GATEWAY_MODE=mock` is the default and runs with no ROS 2, `rclpy`, `px4_msgs`, PX4,
-or drone packages installed. `mock_adapter.py` scripts a three-drone fleet around PX4 SITL's
-default home through takeoff, mission, hold, return home and land, with moving positions and
-the `can_*` flags computed by core's rules. It is the only way most UI work gets exercised —
-keep its states and flags faithful to what `mullet_core` really publishes, or the UI is
-developed against a fiction.
+There is no mock fleet. The gateway always runs the ROS 2 adapter, and development flies the
+sibling `../mullet_sitl_sim` headless (real PX4 SITL, one `mullet_core` per drone): the same
+code path as a real drone, which differs only by `ROS_DOMAIN_ID`. The gateway needs ROS 2
+Jazzy at startup, so it runs in Docker (`make sim-dev`/`make ros2-dev`); the frontend runs on
+the host.
+
+The paddock never launches mission frameworks. Each framework owns and runs its own tests;
+the paddock only asks for its confirmation — a `READY` `MissionStatus` after the framework's
+preflight — before `start-mission`. Without a framework running on the drone, Mission Builder
+has nothing to deploy to.
 
 `ros2_adapter.py` subscribes to `/mullet/heartbeat` and drives discovery from it. Commands
 use `rclpy` `ActionClient`s (takeoff, land, return_home) and `std_srvs/Trigger` clients
 (start_mission, hold) on the paths the heartbeat advertises, cached per path. A command
 returns once `mullet_core` accepts or rejects it; progress arrives through the heartbeat. ROS
-imports are lazy so mock mode never needs them.
+imports are lazy, so `make test` needs no ROS: unit tests feed `SimpleNamespace` heartbeats to
+`_status_from_heartbeat()`, and httpx's `ASGITransport` skips the lifespan that starts rclpy.
 
 ## Upstream contract with mullet-core
 
@@ -77,8 +94,8 @@ Two places couple to `mullet-core` and both fail quietly rather than loudly:
   `DroneState` enum in `mullet-core/include/mullet_core/flight/types.hpp` and the labels
   emitted by `stateName()` in `mullet-core/src/flight/labels.cpp`. A label the drone sends
   that is missing here makes `isKnownDroneState()` return false and the operator view render
-  "Unknown state" — no error, no log. `droneUtils.ts`, `StateMachineGraph.tsx`, and
-  `mock_adapter.py` all key off the same labels.
+  "Unknown state" — no error, no log. `droneUtils.ts` and `StateMachineGraph.tsx` key off the
+  same labels.
 - `_heartbeat_to_status()` in `ros2_adapter.py` reads every heartbeat field through
   `getattr(heartbeat, name, default)`. A renamed or dropped field silently becomes the
   default instead of raising. The one loud guard is `EXPECTED_SCHEMA_VERSION`: a heartbeat
@@ -103,15 +120,14 @@ it.
 
 ```bash
 make install          # gateway venv + npm install
-make test             # gateway pytest, then frontend vitest
+make test             # gateway pytest, then frontend vitest (no ROS, no simulator)
+make test-sitl        # simulator + gateway up, live test, everything down
 make lint             # frontend typecheck (tsc --noEmit)
 make build            # frontend production build
 
-make dev              # docker compose, mock mode
-make ros2-dev         # docker compose, ROS 2 mode (needs .env.ros2)
-make sim-dev          # live mock: ../mullet_sitl_sim headless (PX4 + mullet_core), then ros2-dev
+make sim-dev          # ../mullet_sitl_sim headless (PX4 + mullet_core), then ros2-dev
 make sim-down         # gateway and simulator down
-make gateway-dev      # uvicorn on :8000
+make ros2-dev         # gateway only, docker compose (needs .env.ros2), e.g. against the X500
 make frontend-dev     # vite on :5173
 ```
 
@@ -122,10 +138,9 @@ cd gateway && .venv/bin/python -m pytest tests/test_drones_api.py
 cd frontend && npm test -- --run src/test/droneUtils.test.ts
 ```
 
-Exercising the API by hand (mock mode curl walkthrough, plus the sharp edges that fail quietly):
-README `## Testing`. The live mock (`make sim-dev`: `../mullet_sitl_sim` headless, one
-`mullet_core` per drone) and its opt-in test (`MULLET_SITL_LIVE=1 pytest tests/test_sitl_live.py`
-from `gateway/`): README `## Running Against Dockerized SITL`.
+Exercising the API by hand (curl walkthrough against the sim, plus the sharp edges that fail
+quietly): README `## Testing`. The simulator bring-up and its live test (`make test-sitl`):
+README `## Running Against Dockerized SITL`.
 
 ROS 2 mode needs `ROS_DOMAIN_ID` in `.env.ros2` to match the drone publisher: `make sim-dev`
 passes it to the simulator (default `42`); the X500 uses `99`. The compose file sets

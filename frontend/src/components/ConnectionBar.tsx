@@ -1,23 +1,15 @@
-import { Activity, Radio, Wifi, WifiOff } from "lucide-react";
-
-import type { GatewayHealth } from "../features/drones/droneTypes";
+import { Activity, Wifi, WifiOff } from "lucide-react";
 
 interface ConnectionBarProps {
-  gateway: GatewayHealth | null;
   websocketConnected: boolean;
   lastUpdateAt: string | null;
   online: boolean;
 }
 
-export function ConnectionBar({ gateway, websocketConnected, lastUpdateAt, online }: ConnectionBarProps) {
-  const mode = gateway?.mode ?? "mock";
+export function ConnectionBar({ websocketConnected, lastUpdateAt, online }: ConnectionBarProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
       <StatusPill active={online} label={online ? "Gateway online" : "Gateway offline"} />
-      <span className={`mode-pill ${mode === "mock" ? "mode-pill-mock" : "mode-pill-ros"}`}>
-        <Radio size={14} />
-        {mode === "mock" ? "MOCK MODE" : "ROS2 MODE"}
-      </span>
       <span className={`status-pill ${websocketConnected ? "status-pill-green" : "status-pill-red"}`}>
         {websocketConnected ? <Wifi size={14} /> : <WifiOff size={14} />}
         {websocketConnected ? "WebSocket connected" : "WebSocket disconnected"}

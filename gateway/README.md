@@ -5,37 +5,27 @@ FastAPI gateway for Mullet Control Center.
 ## Environment
 
 ```text
-MULLET_GATEWAY_MODE=mock
 MULLET_CORS_ORIGINS=http://localhost:5173
-MULLET_DRONES_CONFIG=../configs/drones.example.yaml
 ```
 
-Supported modes:
+The gateway always runs the ROS 2 adapter and needs ROS 2 Jazzy with `mullet_interfaces` at
+startup, so it runs in Docker (`make sim-dev` or `make ros2-dev` from the repo root). There is
+no mock mode.
 
-```text
-mock
-ros2
-```
-
-Mock is the default.
-
-## Run
+## Tests
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m uvicorn mullet_control_gateway.main:app --reload --host 0.0.0.0 --port 8000
+.venv/bin/python -m pytest
 ```
 
-## Mock Mode
-
-Mock mode starts without ROS 2 dependencies and exposes three drones (`uav_0`..`uav_2`) around
-PX4 SITL's default home. It scripts takeoff, mission, hold, return home, and land with moving
-positions, and publishes the same four states and `can_*` flags as `mullet_core`.
+These need no ROS: heartbeats are fed to the adapter by hand. `tests/test_sitl_live.py` flies the
+simulator and runs only with `MULLET_SITL_LIVE=1` (`make test-sitl`).
 
 ## ROS 2 Mode
 
-`ros2_adapter.py` imports ROS dependencies lazily so mock mode remains portable.
+`ros2_adapter.py` imports ROS dependencies lazily so the unit tests stay portable.
 
 Discovery in ROS 2 mode is heartbeat-only. The gateway starts with an empty drone list, adds drones when they publish `/mullet/heartbeat` with `mullet_interfaces/msg/DroneHeartbeat`, and removes them when heartbeat becomes stale.
 

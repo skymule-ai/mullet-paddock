@@ -867,7 +867,6 @@ button {
 }
 
 .status-pill,
-.mode-pill,
 .mini-badge {
   display: inline-flex;
   align-items: center;
@@ -877,8 +876,7 @@ button {
   white-space: nowrap;
 }
 
-.status-pill,
-.mode-pill {
+.status-pill {
   min-height: 30px;
   padding: 0.35rem 0.7rem;
   font-weight: 650;
@@ -920,18 +918,6 @@ button {
   background: #f1f5f9;
   color: #475569;
   border-color: #e2e8f0;
-}
-
-.mode-pill-mock {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border-color: #bfdbfe;
-}
-
-.mode-pill-ros {
-  background: #ecfdf5;
-  color: #047857;
-  border-color: #a7f3d0;
 }
 
 .drone-row {
@@ -1423,7 +1409,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
-  width: min(320px, calc(100% - 2rem));
+  width: min(360px, calc(100% - 2rem));
   max-height: calc(100% - 2rem);
   overflow-y: auto;
   border: 1px solid rgba(203, 213, 225, 0.9);
@@ -1448,31 +1434,322 @@ button {
   gap: 0.4rem;
 }
 
-.mission-builder-section select,
-.mission-spec {
+.mission-form input,
+.mission-form select {
   width: 100%;
   border: 1px solid #cbd5e1;
   border-radius: 10px;
-  padding: 0.45rem 0.6rem;
+  padding: 0.35rem 0.5rem;
   background: #fff;
   font: inherit;
   font-size: 0.82rem;
 }
 
-.mission-spec {
-  resize: vertical;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+.mission-choice-list,
+.ergodic-builder,
+.mission-framework {
+  display: grid;
+  gap: 0.45rem;
 }
 
-.mission-spec-file {
-  display: inline-flex;
+.mission-choice {
+  display: flex;
+  width: 100%;
   align-items: center;
-  gap: 0.35rem;
-  width: fit-content;
-  color: #475569;
+  gap: 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 0.5rem 0.65rem;
+  background: #fff;
+  color: #0f172a;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.mission-choice span {
+  flex: 1;
+}
+
+.mission-choice small {
+  color: #64748b;
+  font-weight: 600;
+}
+
+.mission-choice.selected,
+.mission-choice:hover:not(:disabled) {
+  border-color: #0ea5e9;
+  background: #f0f9ff;
+}
+
+.mission-choice:disabled {
+  cursor: not-allowed;
+  color: #94a3b8;
+  background: #f1f5f9;
+}
+
+.mission-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #334155;
   font-size: 0.8rem;
   font-weight: 700;
+}
+
+.mission-hint {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.mission-library summary {
   cursor: pointer;
+  color: #334155;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.mission-library ul,
+.mission-items,
+.mission-warnings {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.78rem;
+}
+
+.mission-library li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 0.4rem;
+}
+
+.mission-library small {
+  color: #64748b;
+}
+
+.mission-library-actions {
+  display: inline-flex;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  gap: 0.2rem;
+}
+
+.mission-library-actions button {
+  border-radius: 8px;
+  padding: 0.25rem;
+  color: #334155;
+}
+
+.mission-library-actions button:hover {
+  background: #e2e8f0;
+}
+
+.mission-builder-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.mission-builder-titlebar div {
+  display: grid;
+}
+
+.mission-builder-titlebar small {
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+.icon-button {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #fff;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  border-color: #0ea5e9;
+  background: #f0f9ff;
+}
+
+.icon-button.active {
+  border-color: #0284c7;
+  background: #e0f2fe;
+}
+
+.icon-button:disabled {
+  cursor: not-allowed;
+  color: #cbd5e1;
+}
+
+.mission-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.mission-readonly {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-radius: 10px;
+  padding: 0.35rem 0.5rem;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.mission-readonly .action-button {
+  min-height: 30px;
+  padding: 0 0.5rem;
+  font-size: 0.78rem;
+}
+
+.mission-steps,
+.mission-tools {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.25rem;
+  border-radius: 12px;
+  padding: 0.2rem;
+  background: #f1f5f9;
+}
+
+.mission-steps button,
+.mission-tools button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  border-radius: 9px;
+  padding: 0.35rem 0.2rem;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.mission-steps span {
+  color: #94a3b8;
+  font-size: 0.68rem;
+}
+
+.mission-steps button.active,
+.mission-tools button.active {
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+}
+
+.mission-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.mission-form label {
+  display: grid;
+  gap: 0.15rem;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.mission-form legend {
+  margin-bottom: 0.3rem;
+  color: #64748b;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.mission-random .action-button {
+  grid-column: span 2;
+  min-height: 34px;
+}
+
+.mission-items li {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 0.3rem;
+}
+
+.mission-items label {
+  display: grid;
+  gap: 0.1rem;
+  color: #64748b;
+  font-size: 0.68rem;
+}
+
+.mission-items input {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.2rem 0.35rem;
+  font-size: 0.78rem;
+}
+
+.blob-swatch {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.mission-items em {
+  display: block;
+  font-size: 0.68rem;
+  font-style: normal;
+}
+
+.mission-items em.full {
+  color: #b91c1c;
+}
+
+.mission-items em.overfly {
+  color: #b45309;
+}
+
+.mission-warnings li {
+  border-left: 3px solid;
+  padding-left: 0.4rem;
+}
+
+.mission-warnings .error {
+  border-color: #dc2626;
+  color: #b91c1c;
+}
+
+.mission-warnings .warning {
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+.mission-warnings .info {
+  border-color: #94a3b8;
+  color: #475569;
 }
 
 .mission-state {
@@ -1517,3 +1794,128 @@ button {
   padding: 0 0.75rem;
   font-size: 0.85rem;
 }
+
+/* 3D height knobs over the map (useHeightHandles.ts): placed by transform, dragged vertically. */
+.height-handles {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.height-handles svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.height-handles line {
+  stroke-width: 2;
+}
+
+.ellipsoid-drop {
+  stroke-dasharray: 4 3;
+}
+
+.ellipsoid-ground {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-opacity: 0.85;
+  stroke-dasharray: 6 4;
+}
+
+.gizmo-arrow {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff) drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff);
+}
+
+.gizmo-arrow-head {
+  pointer-events: auto;
+  cursor: grab;
+  filter: drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff) drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff);
+}
+
+.gizmo-ring {
+  fill: none;
+  stroke-width: 2;
+  stroke-opacity: 0.85;
+}
+
+.gizmo-label,
+.gizmo-altitude {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3px;
+}
+
+.gizmo-altitude {
+  text-anchor: start;
+  fill: #0f172a;
+}
+
+.gizmo-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: grab;
+}
+
+.ellipsoid-center {
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+
+.ellipsoid-grid {
+  fill: none;
+  stroke-opacity: 0.28;
+  stroke-width: 1;
+}
+
+.ellipsoid-equator,
+.ellipsoid-axis {
+  fill: none;
+  stroke-width: 2;
+  stroke-opacity: 0.95;
+}
+
+.ellipsoid-vertical {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-opacity: 0.9;
+  stroke-dasharray: 6 4;
+}
+
+.ellipsoid-tip {
+  stroke-width: 2;
+  pointer-events: auto;
+  cursor: ns-resize;
+}
+
+.height-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: -11px 0 0 -26px;
+  min-width: 52px;
+  height: 22px;
+  border: 2px solid var(--handle-color);
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: ns-resize;
+  pointer-events: auto;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+}
+

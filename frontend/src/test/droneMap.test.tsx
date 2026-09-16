@@ -33,6 +33,10 @@ const fake = vi.hoisted(() => {
   class FakeMap {
     touchZoomRotate = { disableRotation: () => undefined };
     on() {}
+    once() {}
+    getBearing() {
+      return 0;
+    }
     addSource() {}
     addLayer() {}
     fitBounds() {}
@@ -55,7 +59,7 @@ const fake = vi.hoisted(() => {
   };
 });
 
-vi.mock("maplibre-gl", () => ({ Map: fake.FakeMap, Marker: fake.FakeMarker, LngLatBounds: fake.FakeBounds }));
+vi.mock("maplibre-gl", () => ({ Map: fake.FakeMap, Marker: fake.FakeMarker, LngLatBounds: fake.FakeBounds, NavigationControl: class {} }));
 
 // Animation frames queue up and run on flush(), as a browser runs them after the current task.
 const frames: FrameRequestCallback[] = [];
