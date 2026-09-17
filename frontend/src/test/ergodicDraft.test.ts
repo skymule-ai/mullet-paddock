@@ -235,7 +235,8 @@ describe("density and spec", () => {
   });
 });
 
-// The field-test scene the drone's framework compiles in its own tests and flies in HIL
+// The field-test scene the drone's framework compiles in its own tests and flies in HIL; its
+// lowest blob sits at 3.5 m so plans keep clear of the 3D ground margin (about 2 m)
 // (ergodic_control_mppi mullet-deploy: tests/fixtures/paddock_3d_spec.json). A changed key,
 // unit or angle convention here must change that copy too.
 describe("the ergodic/3 field scene the drone reads", () => {
@@ -252,11 +253,11 @@ describe("the ergodic/3 field scene the drone reads", () => {
       mean, altitude, sigmaMajor: major, sigmaMinor: minor, sigmaVertical: 0.71,
       bearing: (bearingDeg * Math.PI) / 180, pitch: (pitchDeg * Math.PI) / 180, roll: (rollDeg * Math.PI) / 180, weight: 1 / 3
     });
-    draft.blobs = [blob([0, 6], 2.5, 3.46, 1.41, 0, 0, 0), blob([-12, -4], 4.5, 2.95, 1.52, 19.33, 10, 0), blob([12, -4], 3.5, 2.95, 1.52, -19.33, 0, -10)];
+    draft.blobs = [blob([0, 6], 3.5, 3.46, 1.41, 0, 0, 0), blob([-12, -4], 4.5, 2.95, 1.52, 19.33, 10, 0), blob([12, -4], 3.5, 2.95, 1.52, -19.33, 0, -10)];
     draft.settings = {
       ...draft.settings,
       missionId: "field-3d",
-      commandMode: "velocity_3d",
+      commandMode: "trajectory_3d",
       durationS: 120,
       maxAltitudeM: 8,
       vehicle: { ...draft.settings.vehicle, max_speed_mps: 1.0, max_vertical_speed_mps: 0.5 }

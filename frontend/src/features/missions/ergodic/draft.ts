@@ -4,7 +4,9 @@
 
 import type { LatLon, NorthEast } from "../geo";
 
-export const COMMAND_MODES = ["velocity", "acceleration", "velocity_3d", "acceleration_3d"] as const;
+// `trajectory` modes send the planned position with velocity feedforward, so PX4 corrects the
+// tracking error; the velocity and acceleration modes leave it uncorrected.
+export const COMMAND_MODES = ["trajectory", "velocity", "acceleration", "trajectory_3d", "velocity_3d", "acceleration_3d"] as const;
 export type CommandMode = (typeof COMMAND_MODES)[number];
 
 /** A rectangle; `rotation` is the bearing of its length axis, radians clockwise from north. */
@@ -137,7 +139,7 @@ export function newDraft(anchor: LatLon, now: Date = new Date()): Draft {
     blobs: [],
     settings: {
       missionId: `mission-${stamp}`,
-      commandMode: "velocity",
+      commandMode: "trajectory",
       durationS: 300,
       maxAltitudeM: 12,
       vehicle: {

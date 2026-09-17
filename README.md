@@ -90,8 +90,10 @@ The ergodic builder (`ergodic/3`, single robot) works in four steps over the map
 3. **Density**: click to place Gaussians and drag their handles (sigma and bearing), or generate a
    random mixture (count, sigma range, altitude range). Each Gaussian shows its major and minor
    axes, a solid 1-sigma and a dashed 2-sigma ring, and a heatmap follows every edit.
-4. **Mission**: id, command mode (`velocity`/`acceleration` planar, or `velocity_3d`/
-   `acceleration_3d`), duration, ceiling and vehicle limits, then **Deploy**.
+4. **Mission**: id, command mode (`trajectory`/`velocity`/`acceleration` planar, or
+   `trajectory_3d`/`velocity_3d`/`acceleration_3d`), duration, ceiling and vehicle limits, then
+   **Deploy**. The `trajectory` modes, the default, send PX4 the planned position with velocity
+   feedforward so its position loop corrects the drone's tracking error.
 
 Undo/redo (Ctrl+Z / Ctrl+Shift+Z), erase all, open and download a spec file, and **Download
 this area for offline use** (basemap and terrain tiles into the gateway cache) are in the
