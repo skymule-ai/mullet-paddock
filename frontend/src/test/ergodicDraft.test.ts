@@ -237,7 +237,7 @@ describe("density and spec", () => {
 
 // The field-test scene the drone's framework compiles in its own tests and flies in HIL; its
 // lowest blob sits at 3.5 m so plans keep clear of the 3D ground margin (about 2 m)
-// (ergodic_control_mppi mullet-deploy: tests/fixtures/paddock_3d_spec.json). A changed key,
+// (skymule-ai/ergodic_mppi: tests/fixtures/paddock_3d_spec.json). A changed key,
 // unit or angle convention here must change that copy too.
 describe("the ergodic/3 field scene the drone reads", () => {
   it("writes the spec the framework's fixture holds", async () => {
