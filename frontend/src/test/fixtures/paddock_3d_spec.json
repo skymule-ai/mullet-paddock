@@ -1,7 +1,7 @@
 {
   "schema": "ergodic/3",
   "mission_id": "field-3d",
-  "command_mode": "velocity_3d",
+  "command_mode": "trajectory_3d",
   "duration_s": 120,
   "max_altitude_m": 8,
   "vehicle": {
@@ -93,7 +93,7 @@
       "mean": [
         44.63,
         10.95007582,
-        2.5
+        3.5
       ],
       "sigma_major_m": 3.46,
       "sigma_minor_m": 1.41,
