@@ -425,8 +425,10 @@ export function useHeightHandles(map: MapLibreMap | null): void {
 
     const render = () => {
       const { draft, step, view, readOnly } = store.getState();
-      const blobsShown = view === "3d" && step === "density";
-      if (selected != null && (!blobsShown || readOnly || selected >= draft.blobs.length)) selected = null;
+      // The ellipsoids stay on screen in every step, as the 2D rings do; only the Density step edits them.
+      const blobsShown = view === "3d";
+      const blobsEditable = blobsShown && step === "density" && !readOnly;
+      if (selected != null && (!blobsEditable || selected >= draft.blobs.length)) selected = null;
       const knobs = knobsFor(draft);
       while (buttons.length < knobs.length) {
         const button = document.createElement("button");
@@ -443,7 +445,7 @@ export function useHeightHandles(map: MapLibreMap | null): void {
       }
       svg.replaceChildren();
       onScreen = [];
-      if (blobsShown) draft.blobs.forEach((blob, index) => drawBlob(draft, blob, index, readOnly));
+      if (blobsShown) draft.blobs.forEach((blob, index) => drawBlob(draft, blob, index, !blobsEditable));
       buttons.forEach((button, index) => {
         const knob = knobs[index];
         const lngLat = knob && toLngLat(knob.ground, draft.anchor);
@@ -507,8 +509,8 @@ export function useHeightHandles(map: MapLibreMap | null): void {
       render();
     };
     const onMapClick = (event: MapMouseEvent) => {
-      const { tool, readOnly } = store.getState();
-      select(tool === "select" && !readOnly ? pickBlob(onScreen, event.point) : null);
+      const { tool, step, readOnly } = store.getState();
+      select(tool === "select" && step === "density" && !readOnly ? pickBlob(onScreen, event.point) : null);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") select(null);

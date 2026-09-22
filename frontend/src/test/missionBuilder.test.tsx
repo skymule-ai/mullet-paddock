@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MissionBuilderPage } from "../components/missions/MissionBuilderPage";
+import { droneNear } from "../components/missions/ergodic/useMapEditor";
 import { useDroneStore } from "../features/drones/droneStore";
 import { newDraft } from "../features/missions/ergodic/draft";
 import { useErgodicDraft } from "../features/missions/ergodic/draftStore";
@@ -107,5 +108,25 @@ describe("MissionBuilderPage", () => {
     expect(heights[1].disabled).toBe(false);
     expect(screen.queryByRole("button", { name: "Delete obstacle 1" })).toBeNull();
     expect(screen.getByRole("button", { name: "Delete obstacle 2" })).toBeTruthy();
+  });
+});
+
+describe("drones as GPS landmarks", () => {
+  // A flat fake projection: one pixel per 1e-6 degree, east right and north up.
+  const map = { project: ([lon, lat]: [number, number]) => ({ x: lon * 1e6, y: -lat * 1e6 }) } as unknown as Parameters<typeof droneNear>[0];
+  const at = (lat: number, lon: number) => ({ x: lon * 1e6, y: -lat * 1e6 });
+
+  afterEach(() => useDroneStore.setState({ drones: {} }));
+
+  it("snaps a pointer near a drone to the drone's own position, and only near one", () => {
+    const uav1 = { ...baseStatus, id: "uav_1", lat: 44.63, lon: 10.95 };
+    const uav2 = { ...baseStatus, id: "uav_2", lat: 44.63, lon: 10.95002 }; // 20 px east
+    const noFix = { ...baseStatus, id: "uav_3", lat: 44.63, lon: 10.95001, global_position_valid: false };
+    useDroneStore.setState({ drones: { uav_1: uav1, uav_2: uav2, uav_3: noFix } });
+
+    expect(droneNear(map, { x: at(44.63, 10.95).x + 8, y: at(44.63, 10.95).y })).toEqual([44.63, 10.95]);
+    // Between two drones, the nearer one wins; a drone without a GPS fix is never a landmark.
+    expect(droneNear(map, { x: at(44.63, 10.95).x + 12, y: at(44.63, 10.95).y })).toEqual([44.63, 10.95002]);
+    expect(droneNear(map, { x: at(44.63, 10.95).x, y: at(44.63, 10.95).y + 30 })).toBeNull();
   });
 });
