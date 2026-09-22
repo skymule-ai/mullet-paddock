@@ -23,6 +23,7 @@ import { NavigationControl, type Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { gatewayClient } from "../../../api/client";
+import { useDroneStore } from "../../../features/drones/droneStore";
 import type { DroneStatus } from "../../../features/drones/droneTypes";
 import { toLatLon, toLocal, type NorthEast } from "../../../features/missions/geo";
 import {
@@ -104,6 +105,14 @@ export function ErgodicBuilder({ map, drone, onBack }: ErgodicBuilderProps) {
   const { draft, step, tool, view, readOnly, mapBuildings, past, future, edit, reset, undo, redo, clear, setStep, setTool, setView, setMapBuildings } =
     useErgodicDraft();
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null);
+  // Drones with a GPS fix: clicks next to one snap to it (useMapEditor), so they work as landmarks.
+  const landmarks = useDroneStore((state) =>
+    Object.values(state.drones)
+      .filter((candidate) => candidate.global_position_valid && candidate.lat !== null && candidate.lon !== null)
+      .map((candidate) => candidate.id)
+      .sort()
+      .join(", ")
+  );
   const [satellite, setSatellite] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -321,6 +330,7 @@ export function ErgodicBuilder({ map, drone, onBack }: ErgodicBuilderProps) {
         </div>
       )}
       <p className="mission-hint">{STEP_HINTS[step]}</p>
+      {landmarks && !readOnly && <p className="mission-hint">GPS landmarks: {landmarks}. A click or drag next to a drone snaps to its position.</p>}
 
       {step === "obstacles" && (
         <>

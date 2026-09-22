@@ -344,8 +344,9 @@ button {
   inset: 0;
 }
 
+/* No position here: MapLibre's .maplibregl-marker is absolute, and a relative marker falls into the
+   document flow, shifting every marker after the first by the width of those before it. */
 .drone-marker {
-  position: relative;
   width: 26px;
   height: 26px;
   padding: 0;
@@ -353,6 +354,11 @@ button {
   background: none;
   color: var(--drone-color);
   cursor: pointer;
+}
+
+/* In the builder the drones are landmarks: a click on one places a point there instead of selecting it. */
+.mission-builder .drone-marker {
+  pointer-events: none;
 }
 
 .drone-marker-arrow {
