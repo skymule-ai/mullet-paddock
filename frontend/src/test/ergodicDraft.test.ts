@@ -235,32 +235,34 @@ describe("density and spec", () => {
   });
 });
 
-// The field-test scene the drone's framework compiles in its own tests and flies in HIL; its
-// lowest blob sits at 3.5 m so plans keep clear of the 3D ground margin (about 2 m)
+// The field-test scene the drone's framework compiles in its own tests and flies in HIL. The
+// blobs sit 3 m apart in altitude (3.5, 6.5, 9.5 m) so the flight visibly climbs between them;
+// the lowest keeps clear of the 3D ground margin (1.76 m at 1.5 m/s), the highest of the 12 m ceiling
 // (skymule-ai/ergodic_mppi: tests/fixtures/paddock_3d_spec.json). A changed key,
 // unit or angle convention here must change that copy too.
 describe("the ergodic/3 field scene the drone reads", () => {
   it("writes the spec the framework's fixture holds", async () => {
     const draft = newDraft([44.63, 10.95]);
     draft.area = { kind: "rect", center: [0, 0], width: 24, length: 48, rotation: 0 };
-    // [north, east, radius, height]: three short enough to fly over under the 8 m ceiling.
+    // [north, east, radius, height]: three full-height, three 4-5 m ones the drone clears by
+    // climbing past top + margin (about 6-7 m) under the 12 m ceiling.
     const pillars: [number, number, number, number][] = [
-      [-8, 2.5, 1.2, 2.4], [8, 2.5, 1.3, 8], [0, -6.5, 1.1, 2.2],
-      [-16, 5, 1.4, 8], [16, 5, 1.2, 2.6], [4.5, -2, 1.15, 8]
+      [-8, 2.5, 1.2, 4.5], [8, 2.5, 1.3, 12], [0, -6.5, 1.1, 4],
+      [-16, 5, 1.4, 12], [16, 5, 1.2, 5], [4.5, -2, 1.15, 12]
     ];
     draft.obstacles = pillars.map(([north, east, radius, height]) => ({ kind: "circle", center: [north, east], radius, height }));
     const blob = (mean: [number, number], altitude: number, major: number, minor: number, bearingDeg: number, pitchDeg: number, rollDeg: number): Blob => ({
       mean, altitude, sigmaMajor: major, sigmaMinor: minor, sigmaVertical: 0.71,
       bearing: (bearingDeg * Math.PI) / 180, pitch: (pitchDeg * Math.PI) / 180, roll: (rollDeg * Math.PI) / 180, weight: 1 / 3
     });
-    draft.blobs = [blob([0, 6], 3.5, 3.46, 1.41, 0, 0, 0), blob([-12, -4], 4.5, 2.95, 1.52, 19.33, 10, 0), blob([12, -4], 3.5, 2.95, 1.52, -19.33, 0, -10)];
+    draft.blobs = [blob([0, 6], 6.5, 3.46, 1.41, 0, 0, 0), blob([-12, -4], 3.5, 2.95, 1.52, 19.33, 10, 0), blob([12, -4], 9.5, 2.95, 1.52, -19.33, 0, -10)];
     draft.settings = {
       ...draft.settings,
       missionId: "field-3d",
       commandMode: "trajectory_3d",
       durationS: 120,
-      maxAltitudeM: 8,
-      vehicle: { ...draft.settings.vehicle, max_speed_mps: 1.0, max_vertical_speed_mps: 0.5 }
+      maxAltitudeM: 12,
+      vehicle: { ...draft.settings.vehicle, max_speed_mps: 1.5, max_vertical_speed_mps: 0.5 }
     };
     await expect(`${JSON.stringify(toSpec(draft), null, 2)}\n`).toMatchFileSnapshot("./fixtures/paddock_3d_spec.json");
   });
