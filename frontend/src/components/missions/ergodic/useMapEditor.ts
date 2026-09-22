@@ -5,10 +5,11 @@
 // the item. ponytail: mouse only; add touch handlers when the builder is used on tablets.
 
 import type { Point } from "geojson";
-import type { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
+import type { Map as MapLibreMap, MapMouseEvent, MapSourceDataEvent } from "maplibre-gl";
 import { useEffect } from "react";
 
-import { toLngLat, toLocal, type NorthEast } from "../../../features/missions/geo";
+import { useDroneStore } from "../../../features/drones/droneStore";
+import { toLngLat, toLocal, type LatLon, type NorthEast } from "../../../features/missions/geo";
 import {
   addBlob,
   beginDrag,
@@ -28,9 +29,12 @@ import {
 } from "../../../features/missions/ergodic/draft";
 import { withMapBuildings } from "../../../features/missions/ergodic/buildings";
 import { defaultTool, useErgodicDraft } from "../../../features/missions/ergodic/draftStore";
-import { addMissionLayers, HANDLE_LAYER, invalidateHeatmap, readBuildingFootprints, removeMissionLayers, renderMission, type HandleTarget } from "./ergodicLayers";
+import { addMissionLayers, HANDLE_LAYER, invalidateHeatmap, MISSION_SOURCE, readBuildingFootprints, removeMissionLayers, renderMission, type HandleTarget } from "./ergodicLayers";
 
 const HIT_PX = 7;
+// Field drawing uses the drones as GPS landmarks: a pointer this close to a drone takes the
+// drone's own position, so a corner, a centre or a blob lands exactly where the drone stands.
+const SNAP_PX = 14;
 const CLOSE_PX = 12;
 const DEFAULT_OBSTACLE_HEIGHT_M = 5;
 // Ctrl + middle-drag orbit: degrees of bearing and pitch per pixel.
@@ -86,6 +90,28 @@ function itemOf(draft: Draft, target: HandleTarget): AreaShape | Obstacle | Blob
 }
 
 /**
+ * The GPS position of the drone nearest to a screen point, if one is within {@link SNAP_PX}.
+ *
+ * @param map - The map, to project each drone the way its marker is placed.
+ * @param point - Screen point, in pixels from the map's top left.
+ * @returns The drone's `[lat, lon]`, or `null` when none is close enough.
+ */
+export function droneNear(map: Pick<MapLibreMap, "project">, point: { x: number; y: number }): LatLon | null {
+  let nearest: LatLon | null = null;
+  let best = SNAP_PX;
+  for (const drone of Object.values(useDroneStore.getState().drones)) {
+    if (!drone.global_position_valid || drone.lat === null || drone.lon === null) continue;
+    const at = map.project([drone.lon, drone.lat]);
+    const gap = Math.hypot(at.x - point.x, at.y - point.y);
+    if (gap <= best) {
+      best = gap;
+      nearest = [drone.lat, drone.lon];
+    }
+  }
+  return nearest;
+}
+
+/**
  * Wires the builder's drawing and editing to the map for as long as the component is mounted.
  *
  * @param map - The loaded map, or `null` while it loads.
@@ -106,7 +132,8 @@ export function useMapEditor(map: MapLibreMap | null): void {
     let frame = 0;
     const canvas = map.getCanvasContainer();
 
-    const local = (event: MapMouseEvent): NorthEast => toLocal([event.lngLat.lat, event.lngLat.lng], store.getState().draft.anchor);
+    const local = (event: MapMouseEvent): NorthEast =>
+      toLocal(droneNear(map, event.point) ?? [event.lngLat.lat, event.lngLat.lng], store.getState().draft.anchor);
     const render = () => {
       frame = 0;
       const { draft, step, tool, view, readOnly } = store.getState();
@@ -277,6 +304,13 @@ export function useMapEditor(map: MapLibreMap | null): void {
       if (event.button === MIDDLE_BUTTON) event.preventDefault();
     };
 
+    // With terrain, MapLibre draws the ground layers into cached textures per terrain tile and, when
+    // a mission tile reloads, releases only the terrain tiles whose ids match it. Across the two tile
+    // pyramids some never match, so a moved obstacle left its old outline behind: release them all.
+    const onSourceData = (event: MapSourceDataEvent) => {
+      if (event.sourceId === MISSION_SOURCE && event.tile) map.terrain?.tileManager.releaseAllRTT();
+    };
+
     // Switching tool or step abandons a half-drawn polygon.
     const unsubscribe = store.subscribe((state, previous) => {
       if (polygon && (state.tool !== previous.tool || state.step !== previous.step)) polygon = null;
@@ -287,6 +321,7 @@ export function useMapEditor(map: MapLibreMap | null): void {
     map.on("mouseup", onMouseUp);
     map.on("click", onClick);
     map.on("dblclick", onDoubleClick);
+    map.on("sourcedata", onSourceData);
     window.addEventListener("keydown", onKey);
     canvas.addEventListener("mousedown", onOrbitStart);
     canvas.addEventListener("auxclick", onAuxClick);
@@ -302,6 +337,7 @@ export function useMapEditor(map: MapLibreMap | null): void {
       map.off("mouseup", onMouseUp);
       map.off("click", onClick);
       map.off("dblclick", onDoubleClick);
+      map.off("sourcedata", onSourceData);
       window.removeEventListener("keydown", onKey);
       canvas.removeEventListener("mousedown", onOrbitStart);
       canvas.removeEventListener("auxclick", onAuxClick);
