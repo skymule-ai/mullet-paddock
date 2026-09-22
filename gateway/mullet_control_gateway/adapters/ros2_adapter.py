@@ -16,6 +16,7 @@ from ..models import (
     DroneRemoved,
     DroneStatus,
     MissionFramework,
+    RecorderStatus,
     StoredMission,
     TakeoffRequest,
 )
@@ -30,6 +31,10 @@ ROS_SHUTDOWN_JOIN_TIMEOUT_S = 1.0
 COMMAND_TIMEOUT_S = 3.0
 # Loading validates and rasterizes the whole spec on the drone before it answers.
 LOAD_TIMEOUT_S = 15.0
+# The recorder publishes its status at 1 Hz; silent for this long, it is gone.
+RECORDER_STALE_AFTER_S = 3.0
+# Stopping a recording writes the log on the drone before it answers.
+RECORDING_TIMEOUT_S = 10.0
 # The DroneHeartbeat schema this gateway reads. mullet_core bumps it on any .msg change, and
 # fields read through getattr() would otherwise go silently empty.
 EXPECTED_SCHEMA_VERSION = 3
@@ -66,6 +71,9 @@ class Ros2DroneAdapter(DroneAdapter):
         self._mission_subscription = None
         # drone_id -> framework -> (latest MissionStatus, monotonic time it arrived)
         self._missions: dict[str, dict[str, tuple[MissionFramework, float]]] = {}
+        # drone_id -> (latest recorder status, monotonic time it arrived)
+        self._recorders: dict[str, tuple[RecorderStatus, float]] = {}
+        self._recorder_subscription = None
         self._executor = None
         self._spin_thread: threading.Thread | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -84,6 +92,7 @@ class Ros2DroneAdapter(DroneAdapter):
         from rclpy.executors import SingleThreadedExecutor  # type: ignore[import-not-found]
         from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy  # type: ignore[import-not-found]
         from mullet_interfaces.msg import DroneHeartbeat, MissionStatus  # type: ignore[import-not-found]
+        from std_msgs.msg import String  # type: ignore[import-not-found]
 
         self._rclpy = rclpy
         if not rclpy.ok():
@@ -104,6 +113,14 @@ class Ros2DroneAdapter(DroneAdapter):
             MissionStatus,
             "/mullet/mission_status",
             self._on_mission_status,
+            QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.VOLATILE),
+        )
+        # ponytail: JSON in a std_msgs/String, so the recorder ships without a mullet_interfaces
+        # release; move it to a typed RecorderStatus.msg there once the fields settle.
+        self._recorder_subscription = self._node.create_subscription(
+            String,
+            "/mullet/recorder_status",
+            self._on_recorder_status,
             QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.VOLATILE),
         )
         self._executor = SingleThreadedExecutor()
@@ -137,6 +154,7 @@ class Ros2DroneAdapter(DroneAdapter):
 
         self._heartbeat_subscription = None
         self._mission_subscription = None
+        self._recorder_subscription = None
         self._clients.clear()  # Destroyed with the node.
 
         if node is not None:
@@ -254,6 +272,30 @@ class Ros2DroneAdapter(DroneAdapter):
         except asyncio.TimeoutError as exc:
             raise DroneServiceUnavailable(f"{path} did not answer within {COMMAND_TIMEOUT_S:.0f} s") from exc
         return _stored_missions(response.names, response.specs_json)
+
+    async def set_recording(self, drone_id: str, record: bool) -> ActionResponse:
+        """Calls the recorder's advertised std_srvs/SetBool; its message says what it did."""
+        command = "start_recording" if record else "stop_recording"
+        self._ensure_async_runtime()
+        self._require_status(drone_id)
+        recorder = self._recorder(drone_id)
+        if recorder is None:
+            return self._reject(drone_id, command, f"{drone_id} runs no flight recorder")
+        if self._node is None:
+            return self._reject(drone_id, command, "ROS 2 is not running in this gateway")
+        from std_srvs.srv import SetBool  # type: ignore[import-not-found]
+
+        path = recorder.service_path
+        client = self._client(path, lambda: self._node.create_client(SetBool, path))
+        if not client.service_is_ready():
+            return self._reject(drone_id, command, f"{path} is not available")
+        try:
+            response = await self._await_ros(client.call_async(SetBool.Request(data=record)), RECORDING_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            return self._reject(drone_id, command, f"{path} did not answer within {RECORDING_TIMEOUT_S:.0f} s")
+        return ActionResponse(
+            accepted=bool(response.success), drone_id=drone_id, action=command, message=str(response.message)
+        )
 
     async def get_events(self, drone_id: str) -> list[DroneEvent]:
         self._ensure_async_runtime()
@@ -409,6 +451,37 @@ class Ros2DroneAdapter(DroneAdapter):
         if entry is not None:
             entry.status.missions = self._frameworks(drone_id, now)
 
+    def _on_recorder_status(self, message: Any) -> None:
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+        asyncio.run_coroutine_threadsafe(self._process_recorder_status_on_loop(message), loop)
+
+    async def _process_recorder_status_on_loop(self, message: Any, now: float | None = None) -> None:
+        self._assert_registry_owner()
+        try:
+            fields = json.loads(str(getattr(message, "data", "")))
+            drone_id = str(fields.pop("drone_id")).strip()
+            recorder = RecorderStatus.model_validate(fields)
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:  # pydantic's error is a ValueError
+            logger.warning("Ignoring a malformed recorder status: %s", exc)
+            return
+        if not drone_id or not recorder.service_path:
+            return
+        self._recorders[drone_id] = (recorder, time.monotonic() if now is None else now)
+        entry = self._registry.get(drone_id)
+        if entry is not None:
+            entry.status.recorder = self._recorder(drone_id, now)
+
+    def _recorder(self, drone_id: str, now: float | None = None) -> RecorderStatus | None:
+        """The drone's recorder, or None when there is none or its status has gone quiet."""
+        current_time = time.monotonic() if now is None else now
+        recorder, seen = self._recorders.get(drone_id, (None, 0.0))
+        if recorder is not None and current_time - seen > RECORDER_STALE_AFTER_S:
+            del self._recorders[drone_id]
+            return None
+        return recorder
+
     def _frameworks(self, drone_id: str, now: float | None = None) -> list[MissionFramework]:
         """The drone's live mission frameworks, dropping any whose status has gone quiet."""
         current_time = time.monotonic() if now is None else now
@@ -503,6 +576,7 @@ class Ros2DroneAdapter(DroneAdapter):
             last_error=last_error,
             last_heartbeat_age_ms=heartbeat_interval_ms,
             missions=self._frameworks(drone_id),
+            recorder=self._recorder(drone_id),
         )
 
     def _remove_stale_drones(self, now: float | None = None) -> list[DroneRemoved]:

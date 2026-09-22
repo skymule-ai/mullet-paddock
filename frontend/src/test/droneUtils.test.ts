@@ -18,6 +18,8 @@ describe("drone utilities", () => {
       canReturnHome: true,
       canStartMission: true,
       canHold: false,
+      canRecord: false,
+      recording: false,
       blockedReason: undefined
     });
     expect(getActionAvailability(idleStatus)).toMatchObject({ canTakeoff: true, canLand: false });
@@ -38,6 +40,14 @@ describe("drone utilities", () => {
       canReturnHome: false,
       blockedReason: "Connect to the drone first"
     });
+  });
+
+  it("offers recording whenever a connected drone runs a recorder", () => {
+    const recorder = { service_path: "/uav_0/recorder/record", recording: true, run: "r", path: "", samples: 0, missions: [], seconds: 0, detail: "" };
+    expect(getActionAvailability(baseStatus)).toMatchObject({ canRecord: false, recording: false });
+    expect(getActionAvailability({ ...idleStatus, recorder })).toMatchObject({ canRecord: true, recording: true });
+    expect(getActionAvailability({ ...baseStatus, connected: false, recorder })).toMatchObject({ canRecord: false });
+    expect(getActionAvailability({ ...baseStatus, recorder: null })).toMatchObject({ canRecord: false });
   });
 
   it("builds websocket URLs", () => {

@@ -1,8 +1,9 @@
 export type Severity = "debug" | "info" | "warning" | "error";
 // Which transition mullet_core is running while its state is TRANSITION.
 export type ActiveAction = "takeoff" | "land" | "return_home" | null;
-// Operator commands; each maps to one gateway route and one mullet_core action or service.
-export type DroneCommand = "takeoff" | "land" | "return_home" | "start_mission" | "hold";
+// Operator commands; each maps to one gateway route and one mullet_core action or service,
+// except the two recording ones, which reach the drone's flight recorder.
+export type DroneCommand = "takeoff" | "land" | "return_home" | "start_mission" | "hold" | "start_recording" | "stop_recording";
 
 // A mission framework on one drone, from its MissionStatus. Only READY or PAUSED may start.
 export type MissionState = "SELF_TEST" | "EMPTY" | "PREPARING" | "READY" | "RUNNING" | "PAUSED" | "DONE" | "FAULT";
@@ -27,6 +28,21 @@ export interface MissionFramework {
 export interface StoredMission {
   name: string;
   spec: Record<string, unknown>;
+}
+
+// The drone's flight recorder, from its status topic. Recording only observes: it may start in
+// any flight state, and writes nothing until a mission streams commands.
+export interface RecorderStatus {
+  service_path: string;
+  recording: boolean;
+  // The run in progress, or the last one: its directory name and path on the drone.
+  run: string;
+  path: string;
+  samples: number;
+  missions: string[];
+  seconds: number;
+  // What the last start or stop did, e.g. what was saved or why nothing was.
+  detail: string;
 }
 
 export interface DroneStatus {
@@ -63,6 +79,8 @@ export interface DroneStatus {
   last_error: string | null;
   last_heartbeat_age_ms: number | null;
   missions?: MissionFramework[];
+  // Absent or null when the drone runs no recorder, or it went quiet.
+  recorder?: RecorderStatus | null;
 }
 
 export interface DroneEvent {
@@ -110,6 +128,9 @@ export interface ActionAvailability {
   canReturnHome: boolean;
   canStartMission: boolean;
   canHold: boolean;
+  // A recorder is up; `recording` picks which of start or stop the toggle sends.
+  canRecord: boolean;
+  recording: boolean;
   // Why every command is off (no drone selected, or not connected); undefined otherwise.
   blockedReason?: string;
 }

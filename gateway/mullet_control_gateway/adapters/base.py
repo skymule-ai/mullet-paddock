@@ -67,6 +67,11 @@ class DroneAdapter(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    async def set_recording(self, drone_id: str, record: bool) -> ActionResponse:
+        """Starts (`record`) or stops the drone's flight recorder; stopping writes the run."""
+        raise NotImplementedError
+
+    @abstractmethod
     async def get_events(self, drone_id: str) -> list[DroneEvent]:
         raise NotImplementedError
 

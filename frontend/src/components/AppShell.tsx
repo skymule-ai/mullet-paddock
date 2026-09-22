@@ -58,27 +58,30 @@ export function AppShell() {
   const selectedDrone = selectedDroneId ? drones[selectedDroneId] ?? null : null;
   const gatewayOnline = Boolean(healthQuery.data?.ok) && !healthQuery.isError;
 
-  // A rejected command would otherwise vanish silently; show it on the event timeline.
-  async function runAction(action: () => Promise<ActionResponse>) {
-    const response = await action();
-    if (response.accepted) return;
+  function note(droneId: string, severity: "info" | "warning", message: string) {
     ingestMessage({
       type: "drone_event",
-      data: {
-        id: `rejected-${Date.now()}`,
-        drone_id: response.drone_id,
-        timestamp: new Date().toISOString(),
-        severity: "warning",
-        source: "gateway",
-        message: `${response.action} rejected: ${response.message}`
-      }
+      data: { id: `gateway-${Date.now()}`, drone_id: droneId, timestamp: new Date().toISOString(), severity, source: "gateway", message }
     });
+  }
+
+  // A rejected command would otherwise vanish silently; show it on the event timeline. An
+  // accepted recording command shows too: its message says where the run was saved.
+  async function runAction(droneId: string, action: () => Promise<ActionResponse>, announce = false) {
+    try {
+      const response = await action();
+      if (!response.accepted) note(droneId, "warning", `${response.action} rejected: ${response.message}`);
+      else if (announce) note(droneId, "info", response.message);
+    } catch (error) {
+      note(droneId, "warning", `Gateway unreachable: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   function onCommand(command: DroneCommand) {
     if (!selectedDrone) return;
     const takeoff = command === "takeoff" ? { altitude_m: TAKEOFF_ALTITUDE_M } : undefined;
-    void runAction(() => gatewayClient.command(selectedDrone.id, command, takeoff));
+    const recording = command === "start_recording" || command === "stop_recording";
+    return runAction(selectedDrone.id, () => gatewayClient.command(selectedDrone.id, command, takeoff), recording);
   }
 
   return (
@@ -116,8 +119,8 @@ export function AppShell() {
             events={events}
             selectedDroneId={selectedDroneId}
             status={selectedDrone}
-            onConnect={() => selectedDrone && runAction(() => gatewayClient.connect(selectedDrone.id))}
-            onDisconnect={() => selectedDrone && runAction(() => gatewayClient.disconnect(selectedDrone.id))}
+            onConnect={() => selectedDrone && runAction(selectedDrone.id, () => gatewayClient.connect(selectedDrone.id))}
+            onDisconnect={() => selectedDrone && runAction(selectedDrone.id, () => gatewayClient.disconnect(selectedDrone.id))}
             onCommand={onCommand}
           />
         </main>

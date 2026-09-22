@@ -8,7 +8,7 @@ interface ControlSplitViewProps {
   status: DroneStatus | null;
   onConnect: () => void;
   onDisconnect: () => void;
-  onCommand: (command: DroneCommand) => void;
+  onCommand: (command: DroneCommand) => void | Promise<unknown>;
 }
 
 export function ControlSplitView({ events, selectedDroneId, status, onConnect, onDisconnect, onCommand }: ControlSplitViewProps) {

@@ -23,6 +23,8 @@ export function getActionAvailability(status: DroneStatus | null): ActionAvailab
     canReturnHome: connected && Boolean(status?.can_return_home),
     canStartMission: connected && Boolean(status?.can_start_mission) && hasStartableMission(status),
     canHold: connected && Boolean(status?.can_hold),
+    canRecord: connected && Boolean(status?.recorder),
+    recording: Boolean(status?.recorder?.recording),
     blockedReason: !status ? "No drone selected" : connected ? undefined : "Connect to the drone first"
   };
 }

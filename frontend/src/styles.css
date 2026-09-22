@@ -1919,3 +1919,29 @@ button {
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
 }
 
+
+.record-toggle {
+  margin-top: 0.45rem;
+}
+
+.record-toggle .control-action {
+  width: 100%;
+}
+
+.action-button.recording,
+.action-button.recording:hover:not(:disabled) {
+  border-color: #be123c;
+  background: #be123c;
+  color: #ffffff;
+}
+
+.action-button.recording:hover:not(:disabled) {
+  background: #9f1239;
+}
+
+.recorder-line {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  color: #475569;
+  overflow-wrap: anywhere;
+}

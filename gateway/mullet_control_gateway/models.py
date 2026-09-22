@@ -38,6 +38,26 @@ class MissionFramework(BaseModel):
     step_ms_p99: float = 0.0
 
 
+class RecorderStatus(BaseModel):
+    """The drone's flight recorder (ergodic_mppi's recorder service), from /mullet/recorder_status.
+
+    Recording only observes: it never commands the drone, so it may start in any flight state.
+    It keeps one row per mission command, so nothing is written until a mission streams.
+    """
+
+    # std_srvs/SetBool: true starts a run, false stops it and writes it.
+    service_path: str
+    recording: bool = False
+    # The run in progress, or the last one: its directory name and path on the drone.
+    run: str = ""
+    path: str = ""
+    samples: int = 0
+    missions: list[str] = Field(default_factory=list)
+    seconds: float = 0.0
+    # What the last start or stop did, e.g. what was saved or why nothing was.
+    detail: str = ""
+
+
 class DroneStatus(BaseModel):
     id: str
     namespace: str
@@ -72,6 +92,7 @@ class DroneStatus(BaseModel):
     last_error: str | None = None
     last_heartbeat_age_ms: int | None = None
     missions: list[MissionFramework] = Field(default_factory=list)
+    recorder: RecorderStatus | None = None
 
 
 class DroneEvent(BaseModel):
