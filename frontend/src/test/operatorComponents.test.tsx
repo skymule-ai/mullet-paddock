@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ActionControlCenter } from "../components/ActionControlCenter";
@@ -11,7 +11,7 @@ import { StateMachineGraph } from "../components/StateMachineGraph";
 import { useDroneStore } from "../features/drones/droneStore";
 import type { DroneEvent } from "../features/drones/droneTypes";
 import { DRONE_STATES } from "../features/drones/stateMachine";
-import { baseStatus, idleStatus } from "./fixtures";
+import { baseStatus, idleRecorder, idleStatus } from "./fixtures";
 
 // The navigation canvas embeds a WebGL map that jsdom cannot run; its behaviour is covered in droneMap.test.tsx.
 vi.mock("maplibre-gl", () => ({
@@ -158,6 +158,59 @@ describe("operator UI components", () => {
     render(<ActionControlCenter status={{ ...baseStatus, connected: false }} onCommand={vi.fn()} />);
 
     expect(isDisabled("Land disabled. Connect to the drone first")).toBe(true);
+  });
+
+  it("offers Record only when the drone runs a recorder, and says why not", () => {
+    const { rerender } = render(<ActionControlCenter status={baseStatus} onCommand={vi.fn()} />);
+    expect(isDisabled("Record disabled. No flight recorder on this drone")).toBe(true);
+
+    rerender(<ActionControlCenter status={{ ...baseStatus, connected: false, recorder: idleRecorder }} onCommand={vi.fn()} />);
+    expect(isDisabled("Record disabled. Connect to the drone first")).toBe(true);
+  });
+
+  it("records in any flight state: on the ground, holding or in a mission", () => {
+    const onCommand = vi.fn();
+    for (const status of [idleStatus, baseStatus, { ...baseStatus, state: "MISSION" }]) {
+      cleanup();
+      render(<ActionControlCenter status={{ ...status, recorder: idleRecorder }} onCommand={onCommand} />);
+      expect(screen.getByText("Recorder ready")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Record" }));
+    }
+    expect(onCommand.mock.calls).toEqual([["start_recording"], ["start_recording"], ["start_recording"]]);
+  });
+
+  it("sends one command per click while the drone has not answered", async () => {
+    let answer: () => void = () => undefined;
+    const onCommand = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    render(<ActionControlCenter status={{ ...baseStatus, recorder: idleRecorder }} onCommand={onCommand} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Record" }));
+    expect(isDisabled("Record disabled. Waiting for the drone")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Record/ }));
+    expect(onCommand).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer());
+    expect(isDisabled("Record")).toBe(false);
+  });
+
+  it("follows the drone's recorder: stop while recording, then what was saved", async () => {
+    const onCommand = vi.fn();
+    const recording = { ...idleRecorder, recording: true, run: "20260923-091500", samples: 1520, seconds: 30.4, missions: [] };
+    const { rerender } = render(<ActionControlCenter status={{ ...idleStatus, recorder: recording }} onCommand={onCommand} />);
+
+    expect(screen.getByText("REC 20260923-091500 · 30 s · 1520 samples · waiting for a mission")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
+    expect(onCommand).toHaveBeenCalledWith("stop_recording");
+    await act(async () => undefined);  // the gateway answered
+
+    const saved = { ...idleRecorder, run: "20260923-091500", path: "/home/mullet/flights/20260923-091500", detail: "stopped; 1520 samples over 1 mission(s) saved, building viewer" };
+    rerender(<ActionControlCenter status={{ ...idleStatus, recorder: saved }} onCommand={onCommand} />);
+    expect(screen.getByText(`${saved.detail} · ${saved.path}`)).toBeTruthy();
+
+    const nothing = { ...idleRecorder, detail: "stopped; no mission commands arrived, nothing saved" };
+    rerender(<ActionControlCenter status={{ ...idleStatus, recorder: nothing }} onCommand={onCommand} />);
+    expect(screen.getByText(nothing.detail)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Record" })).toBeTruthy();
   });
 
   it("renders the four-state strip with the current state marked", () => {

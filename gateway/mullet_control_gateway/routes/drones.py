@@ -126,6 +126,22 @@ async def stored_missions(drone_id: str, framework: str, request: Request) -> li
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+@router.post("/{drone_id}/recording/start", response_model=ActionResponse)
+async def start_recording(drone_id: str, request: Request) -> ActionResponse:
+    try:
+        return await adapter_from(request).set_recording(drone_id, True)
+    except KeyError as exc:
+        raise not_found(drone_id) from exc
+
+
+@router.post("/{drone_id}/recording/stop", response_model=ActionResponse)
+async def stop_recording(drone_id: str, request: Request) -> ActionResponse:
+    try:
+        return await adapter_from(request).set_recording(drone_id, False)
+    except KeyError as exc:
+        raise not_found(drone_id) from exc
+
+
 @router.post("/{drone_id}/hold", response_model=ActionResponse)
 async def hold(drone_id: str, request: Request) -> ActionResponse:
     try:

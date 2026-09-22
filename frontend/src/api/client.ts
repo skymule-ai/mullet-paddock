@@ -15,7 +15,9 @@ const COMMAND_ROUTES: Record<DroneCommand, string> = {
   land: "land",
   return_home: "return-home",
   start_mission: "start-mission",
-  hold: "hold"
+  hold: "hold",
+  start_recording: "recording/start",
+  stop_recording: "recording/stop"
 };
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {

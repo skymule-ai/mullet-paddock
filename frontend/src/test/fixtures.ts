@@ -1,4 +1,4 @@
-import type { DroneStatus, MissionFramework } from "../features/drones/droneTypes";
+import type { DroneStatus, MissionFramework, RecorderStatus } from "../features/drones/droneTypes";
 
 // An ergodic mission that passed its preflight and waits for start_mission.
 export const readyMission: MissionFramework = {
@@ -47,6 +47,18 @@ export const baseStatus: DroneStatus = {
   last_error: null,
   last_heartbeat_age_ms: 25,
   missions: [readyMission]
+};
+
+// The drone's flight recorder, up and not recording.
+export const idleRecorder: RecorderStatus = {
+  service_path: "/uav_0/recorder/record",
+  recording: false,
+  run: "",
+  path: "",
+  samples: 0,
+  missions: [],
+  seconds: 0,
+  detail: "idle"
 };
 
 // The same drone on the ground in IDLE, ready for takeoff.
