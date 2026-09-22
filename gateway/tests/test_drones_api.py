@@ -1,4 +1,5 @@
 import asyncio
+import json
 import threading
 import time
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 import mullet_control_gateway.main as gateway_main
 from mullet_control_gateway.adapters.ros2_adapter import Ros2DroneAdapter, _stored_missions
 from mullet_control_gateway.main import create_app
+from mullet_control_gateway.models import ActionResponse
 from mullet_control_gateway.settings import Settings
 
 
@@ -82,6 +84,22 @@ def mission_status(**overrides):
     }
     fields.update(overrides)
     return SimpleNamespace(**fields)
+
+
+def recorder_status(**overrides):
+    fields = {
+        "drone_id": "uav_0",
+        "service_path": "/uav_0/recorder/record",
+        "recording": False,
+        "run": "",
+        "path": "",
+        "samples": 0,
+        "missions": [],
+        "seconds": 0.0,
+        "detail": "idle",
+    }
+    fields.update(overrides)
+    return SimpleNamespace(data=json.dumps(fields))
 
 
 class FakeRosExecutor:
@@ -201,6 +219,32 @@ async def test_stored_missions_need_the_drone_and_its_library(app, client: Async
     assert response.status_code == 503 and "not running" in response.json()["detail"]
 
 
+@pytest.mark.anyio
+async def test_recording_routes_reach_the_recorder(app, client: AsyncClient, monkeypatch):
+    assert (await client.post("/api/drones/uav_0/recording/start")).status_code == 404
+
+    adapter = app.state.adapter
+    adapter._status_from_heartbeat(heartbeat())
+    refused = await command(client, "uav_0", "recording/start")
+    assert refused["accepted"] is False and "runs no flight recorder" in refused["message"]
+
+    await adapter._process_recorder_status_on_loop(recorder_status())
+    # Recording only observes, so it is not gated on the flight state: IDLE and MISSION alike.
+    passed = await command(client, "uav_0", "recording/start")
+    assert passed["action"] == "start_recording" and "not running" in passed["message"]
+
+    calls = []
+
+    async def fake_set_recording(drone_id, record):
+        calls.append((drone_id, record))
+        return ActionResponse(accepted=True, drone_id=drone_id, action="stop_recording", message="saved")
+
+    monkeypatch.setattr(adapter, "set_recording", fake_set_recording)
+    await command(client, "uav_0", "recording/start")
+    await command(client, "uav_0", "recording/stop")
+    assert calls == [("uav_0", True), ("uav_0", False)]
+
+
 def test_stored_missions_skip_files_that_are_not_specs():
     stored = _stored_missions(["b", "bad", "list", "a"], ['{"mission_id": "b"}', "{", "[1]", '{"mission_id": "a"}'])
 
@@ -296,6 +340,56 @@ async def test_ros2_mission_status_rides_on_the_drone_status(ros2_adapter: Ros2D
     # Later heartbeats keep carrying the framework; one that goes quiet drops out.
     assert adapter._status_from_heartbeat(heartbeat()).missions[0].mission_id == "field-a"
     assert adapter._frameworks("uav_0", now + 10.0) == []
+
+
+@pytest.mark.anyio
+async def test_ros2_recorder_status_rides_on_the_drone_status(ros2_adapter: Ros2DroneAdapter):
+    adapter = ros2_adapter
+    now = time.monotonic()
+    # A status before the drone's first heartbeat is kept for it.
+    await adapter._process_recorder_status_on_loop(recorder_status(recording=True, run="20260923-091500", samples=12), now=now)
+    status = adapter._status_from_heartbeat(heartbeat(), now=now)
+
+    assert status.recorder is not None
+    assert (status.recorder.recording, status.recorder.run, status.recorder.samples) == (True, "20260923-091500", 12)
+    await adapter._process_recorder_status_on_loop(recorder_status(detail="stopped; 12 samples saved"), now=now)
+    assert (await adapter.get_status("uav_0")).recorder.recording is False
+    # A recorder that goes quiet (container stopped) drops out, and the button with it.
+    assert adapter._recorder("uav_0", now + 10.0) is None
+    assert adapter._status_from_heartbeat(heartbeat()).recorder is None
+
+
+@pytest.mark.anyio
+async def test_ros2_malformed_recorder_status_is_ignored(ros2_adapter: Ros2DroneAdapter):
+    adapter = ros2_adapter
+    adapter._status_from_heartbeat(heartbeat(), now=time.monotonic())
+
+    for message in (
+        SimpleNamespace(data="{not json"),
+        SimpleNamespace(data="[1, 2]"),
+        SimpleNamespace(data=json.dumps({"service_path": "/uav_0/recorder/record"})),  # no drone_id
+        recorder_status(service_path=""),
+        recorder_status(samples="many"),
+        SimpleNamespace(),
+    ):
+        await adapter._process_recorder_status_on_loop(message)
+
+    assert (await adapter.get_status("uav_0")).recorder is None
+
+
+@pytest.mark.anyio
+async def test_ros2_recording_without_ros_runtime_is_rejected(ros2_adapter: Ros2DroneAdapter):
+    adapter = ros2_adapter
+    adapter._status_from_heartbeat(heartbeat(), now=time.monotonic())
+
+    refused = await adapter.set_recording("uav_0", True)
+    assert refused.accepted is False and "runs no flight recorder" in refused.message
+
+    await adapter._process_recorder_status_on_loop(recorder_status())
+    stop = await adapter.set_recording("uav_0", False)
+    assert (stop.accepted, stop.action) == (False, "stop_recording") and "not running" in stop.message
+    with pytest.raises(KeyError):
+        await adapter.set_recording("uav_unknown", True)
 
 
 @pytest.mark.anyio

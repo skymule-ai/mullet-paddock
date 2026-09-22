@@ -38,7 +38,7 @@ outside this webapp.
   the operator's next options).
 - `frontend/src/components/` — operator UI. `StateMachineGraph.tsx` renders the state strip;
   `ActionControlCenter.tsx` dispatches the five commands (takeoff, start mission, hold, return
-  home, land); `PressHoldButton.tsx` guards Disconnect.
+  home, land) and the Record toggle; `PressHoldButton.tsx` guards Disconnect.
 - `frontend/src/components/DroneMap.tsx` — the MapLibre fleet map used by the dashboard and the
   mission builder. It subscribes to the zustand store imperatively and redraws markers and
   trails in one `requestAnimationFrame`, so telemetry never re-renders React. maplibre-gl 6
@@ -79,7 +79,10 @@ the paddock only asks for its confirmation — a `READY` `MissionStatus` after t
 preflight — before `start-mission`. Without a framework running on the drone, Mission Builder
 has nothing to deploy to.
 
-`ros2_adapter.py` subscribes to `/mullet/heartbeat` and drives discovery from it. Commands
+`ros2_adapter.py` subscribes to `/mullet/heartbeat` and drives discovery from it. It also
+reads `/mullet/recorder_status` (JSON in a `std_msgs/String`, from ergodic_mppi's recorder
+service; not yet in `mullet-interfaces`) into `DroneStatus.recorder`, and Record calls the
+`std_srvs/SetBool` it advertises. Recording only observes, so it is not gated on the flight state. Commands
 use `rclpy` `ActionClient`s (takeoff, land, return_home) and `std_srvs/Trigger` clients
 (start_mission, hold) on the paths the heartbeat advertises, cached per path. A command
 returns once `mullet_core` accepts or rejects it; progress arrives through the heartbeat. ROS

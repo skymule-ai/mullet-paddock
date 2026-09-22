@@ -10,7 +10,7 @@ interface OperatorCanvasProps {
   status: DroneStatus | null;
   onConnect: () => void;
   onDisconnect: () => void;
-  onCommand: (command: DroneCommand) => void;
+  onCommand: (command: DroneCommand) => void | Promise<unknown>;
 }
 
 export function OperatorCanvas({ events, selectedDroneId, status, onConnect, onDisconnect, onCommand }: OperatorCanvasProps) {
