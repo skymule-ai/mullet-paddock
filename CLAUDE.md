@@ -69,7 +69,7 @@ outside this webapp.
 ## SITL-first
 
 There is no mock fleet. The gateway always runs the ROS 2 adapter, and development flies the
-sibling `../mullet_sitl_sim` headless (real PX4 SITL, one `mullet_core` per drone): the same
+sibling `../mullet-sim` headless (real PX4 SITL, one `mullet_core` per drone): the same
 code path as a real drone, which differs only by `ROS_DOMAIN_ID`. The gateway needs ROS 2
 Jazzy at startup, so it runs in Docker (`make sim-dev`/`make ros2-dev`); the frontend runs on
 the host.
@@ -128,7 +128,7 @@ make test-sitl        # simulator + gateway up, live test, everything down
 make lint             # frontend typecheck (tsc --noEmit)
 make build            # frontend production build
 
-make sim-dev          # ../mullet_sitl_sim headless (PX4 + mullet_core), then ros2-dev
+make sim-dev          # ../mullet-sim headless (PX4 + mullet_core), then ros2-dev
 make sim-down         # gateway and simulator down
 make ros2-dev         # gateway only, docker compose (needs .env.ros2), e.g. against the X500
 make frontend-dev     # vite on :5173

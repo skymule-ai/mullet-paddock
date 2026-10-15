@@ -8,7 +8,7 @@ The browser does not publish PX4 or ROS 2 commands directly. Commands flow throu
 Browser UI -> FastAPI gateway -> ROS 2 action/service clients -> mullet_interfaces -> mullet_core -> PX4
 ```
 
-There is no mock mode. Development flies the sibling `mullet_sitl_sim` (real PX4 SITL with `mullet_core`)
+There is no mock mode. Development flies the sibling `mullet-sim` (real PX4 SITL with `mullet_core`)
 through the same ROS 2 gateway a real drone uses; only `ROS_DOMAIN_ID` differs.
 
 ## Repository Layout
@@ -27,7 +27,7 @@ Install dependencies locally:
 make install
 ```
 
-Fly the simulator (needs `../mullet_sitl_sim` and Docker):
+Fly the simulator (needs `../mullet-sim` and Docker):
 
 ```bash
 cp .env.ros2.example .env.ros2
@@ -186,7 +186,7 @@ Connect semantics in ROS 2 mode are limited to gateway monitoring. Connect must 
 
 ## Running Against Dockerized SITL
 
-The sibling `mullet_sitl_sim` repo is the paddock's development fleet: real PX4 SITL drones (PX4
+The sibling `mullet-sim` repo is the paddock's development fleet: real PX4 SITL drones (PX4
 1.17, like the Pixhawks), each with its own `mullet_core`, on the ROS domain the gateway joins.
 
 ### 1. Bring it up
@@ -199,9 +199,9 @@ make sim-down                    # gateway and simulator down
 ```
 
 `make sim-dev` runs `$(MULLET_SITL_DIR)/run.sh --headless --config $(SIM_CONFIG) --domain <ROS_DOMAIN_ID>`
-(defaults `../mullet_sitl_sim` and `config/paddock.yaml`), which returns once every drone publishes
+(defaults `../mullet-sim` and `config/paddock.yaml`), which returns once every drone publishes
 its heartbeat, then `make ros2-dev`'s gateway. No Gazebo window and no tmux: for those, start the
-simulator yourself (`../mullet_sitl_sim/run.sh --config <fleet> --domain 42`) and run `make ros2-dev`.
+simulator yourself (`../mullet-sim/run.sh --config <fleet> --domain 42`) and run `make ros2-dev`.
 The default fleet is two X500s; instance `N` gives:
 
 ```text
