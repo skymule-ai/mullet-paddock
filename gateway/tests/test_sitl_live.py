@@ -1,7 +1,7 @@
 """Opt-in end-to-end test of the ROS 2 gateway against the live simulator (``make sim-dev``).
 
 Skipped unless ``MULLET_SITL_LIVE=1``. Talks to a running gateway in ros2 mode
-(``MULLET_GATEWAY_URL``, default http://localhost:8000) whose domain carries mullet_sitl_sim's
+(``MULLET_GATEWAY_URL``, default http://localhost:8000) whose domain carries mullet-sim's
 headless fleet. Takes one drone off, checks that start-mission is refused without a READY mission
 framework, loads and starts an ergodic mission when that framework advertises itself on the
 drone, then lands.

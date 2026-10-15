@@ -1,7 +1,7 @@
 .PHONY: install ros2-dev ros2-down sim-dev sim-down frontend-dev test test-sitl lint build
 
-# Development runs against the sibling mullet_sitl_sim flies real PX4 SITL drones with mullet_core, headless.
-MULLET_SITL_DIR ?= ../mullet_sitl_sim
+# Development runs against the sibling mullet-sim flies real PX4 SITL drones with mullet_core, headless.
+MULLET_SITL_DIR ?= ../mullet-sim
 SIM_CONFIG ?= config/paddock.yaml
 ROS2_DOMAIN = $(shell sed -n 's/^ROS_DOMAIN_ID=//p' .env.ros2 2>/dev/null)
 
