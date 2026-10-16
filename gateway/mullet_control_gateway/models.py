@@ -38,6 +38,25 @@ class MissionFramework(BaseModel):
     step_ms_p99: float = 0.0
 
 
+class LocalizationStatus(BaseModel):
+    """Which sources PX4's EKF2 fuses, from mullet_core's /mullet/localization_status (1 Hz).
+
+    The operator's view of the localization profile (mullet-px4: outdoor, outdoor-vio, indoor).
+    Display only: profiles are switched on the drone, never from here.
+    """
+
+    gnss_pos: bool = False
+    gnss_vel: bool = False
+    ev_pos: bool = False
+    ev_vel: bool = False
+    ev_yaw: bool = False
+    mag_hdg: bool = False
+    baro_hgt: bool = False
+    rng_hgt: bool = False
+    yaw_aligned: bool = False
+    dead_reckoning: bool = False
+
+
 class RecorderStatus(BaseModel):
     """The drone's flight recorder (ergodic_mppi's recorder service), from /mullet/recorder_status.
 
@@ -93,6 +112,8 @@ class DroneStatus(BaseModel):
     last_heartbeat_age_ms: int | None = None
     missions: list[MissionFramework] = Field(default_factory=list)
     recorder: RecorderStatus | None = None
+    # None when the drone publishes no localization status, or it went quiet.
+    localization: LocalizationStatus | None = None
 
 
 class DroneEvent(BaseModel):

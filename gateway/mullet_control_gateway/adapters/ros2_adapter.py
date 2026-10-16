@@ -15,6 +15,7 @@ from ..models import (
     DroneEvent,
     DroneRemoved,
     DroneStatus,
+    LocalizationStatus,
     MissionFramework,
     RecorderStatus,
     StoredMission,
@@ -33,6 +34,8 @@ COMMAND_TIMEOUT_S = 3.0
 LOAD_TIMEOUT_S = 15.0
 # The recorder publishes its status at 1 Hz; silent for this long, it is gone.
 RECORDER_STALE_AFTER_S = 3.0
+# mullet_core publishes LocalizationStatus at 1 Hz; silent for this long, it is gone.
+LOCALIZATION_STALE_AFTER_S = 3.0
 # Stopping a recording writes the log on the drone before it answers.
 RECORDING_TIMEOUT_S = 10.0
 # The DroneHeartbeat schema this gateway reads. mullet_core bumps it on any .msg change, and
@@ -74,6 +77,9 @@ class Ros2DroneAdapter(DroneAdapter):
         # drone_id -> (latest recorder status, monotonic time it arrived)
         self._recorders: dict[str, tuple[RecorderStatus, float]] = {}
         self._recorder_subscription = None
+        # drone_id -> (latest localization status, monotonic time it arrived)
+        self._localizations: dict[str, tuple[LocalizationStatus, float]] = {}
+        self._localization_subscription = None
         self._executor = None
         self._spin_thread: threading.Thread | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -91,6 +97,7 @@ class Ros2DroneAdapter(DroneAdapter):
         import rclpy  # type: ignore[import-not-found]
         from rclpy.executors import SingleThreadedExecutor  # type: ignore[import-not-found]
         from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy  # type: ignore[import-not-found]
+        import mullet_interfaces.msg  # type: ignore[import-not-found]
         from mullet_interfaces.msg import DroneHeartbeat, MissionStatus  # type: ignore[import-not-found]
         from std_msgs.msg import String  # type: ignore[import-not-found]
 
@@ -123,6 +130,17 @@ class Ros2DroneAdapter(DroneAdapter):
             self._on_recorder_status,
             QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.VOLATILE),
         )
+        # An older vendored mullet_interfaces has no LocalizationStatus: run without the badge.
+        localization_msg = getattr(mullet_interfaces.msg, "LocalizationStatus", None)
+        if localization_msg is None:
+            logger.warning("mullet_interfaces has no LocalizationStatus; update gateway/vendor/mullet_interfaces")
+        else:
+            self._localization_subscription = self._node.create_subscription(
+                localization_msg,
+                "/mullet/localization_status",
+                self._on_localization_status,
+                QoSProfile(depth=5, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.VOLATILE),
+            )
         self._executor = SingleThreadedExecutor()
         self._executor.add_node(self._node)
         self._spin_thread = threading.Thread(target=self._executor.spin, daemon=True)
@@ -155,6 +173,7 @@ class Ros2DroneAdapter(DroneAdapter):
         self._heartbeat_subscription = None
         self._mission_subscription = None
         self._recorder_subscription = None
+        self._localization_subscription = None
         self._clients.clear()  # Destroyed with the node.
 
         if node is not None:
@@ -473,6 +492,34 @@ class Ros2DroneAdapter(DroneAdapter):
         if entry is not None:
             entry.status.recorder = self._recorder(drone_id, now)
 
+    def _on_localization_status(self, message: Any) -> None:
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+        asyncio.run_coroutine_threadsafe(self._process_localization_status_on_loop(message), loop)
+
+    async def _process_localization_status_on_loop(self, message: Any, now: float | None = None) -> None:
+        self._assert_registry_owner()
+        drone_id = str(getattr(message, "drone_id", "")).strip()
+        if not drone_id:
+            return
+        localization = LocalizationStatus(
+            **{name: bool(getattr(message, name, False)) for name in LocalizationStatus.model_fields}
+        )
+        self._localizations[drone_id] = (localization, time.monotonic() if now is None else now)
+        entry = self._registry.get(drone_id)
+        if entry is not None:
+            entry.status.localization = self._localization(drone_id, now)
+
+    def _localization(self, drone_id: str, now: float | None = None) -> LocalizationStatus | None:
+        """The drone's localization status, or None when there is none or it has gone quiet."""
+        current_time = time.monotonic() if now is None else now
+        localization, seen = self._localizations.get(drone_id, (None, 0.0))
+        if localization is not None and current_time - seen > LOCALIZATION_STALE_AFTER_S:
+            del self._localizations[drone_id]
+            return None
+        return localization
+
     def _recorder(self, drone_id: str, now: float | None = None) -> RecorderStatus | None:
         """The drone's recorder, or None when there is none or its status has gone quiet."""
         current_time = time.monotonic() if now is None else now
@@ -577,6 +624,7 @@ class Ros2DroneAdapter(DroneAdapter):
             last_heartbeat_age_ms=heartbeat_interval_ms,
             missions=self._frameworks(drone_id),
             recorder=self._recorder(drone_id),
+            localization=self._localization(drone_id),
         )
 
     def _remove_stale_drones(self, now: float | None = None) -> list[DroneRemoved]:

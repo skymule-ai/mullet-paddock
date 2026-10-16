@@ -66,6 +66,24 @@ describe("operator UI components", () => {
     expect(container.querySelectorAll(".drone-info-grid .info-bubble-icon")).toHaveLength(3);
   });
 
+  it("shows the localization badge when the drone reports EKF2 sources", () => {
+    const localization = {
+      gnss_pos: true,
+      gnss_vel: true,
+      ev_pos: false,
+      ev_vel: false,
+      ev_yaw: false,
+      mag_hdg: true,
+      baro_hgt: true,
+      rng_hgt: false,
+      yaw_aligned: true,
+      dead_reckoning: false
+    };
+    render(<DroneInfoCard status={{ ...baseStatus, localization }} />);
+
+    expect(screen.getByLabelText("Localization Outdoor · GPS+compass").className).toContain("info-bubble-muted");
+  });
+
   it("renders connected discovery rows with live summary fields", () => {
     const { container } = render(<DroneList drones={[baseStatus]} selectedDroneId="uav_0" onSelect={vi.fn()} />);
 
