@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { Gauge, HeartPulse, Link, ShieldCheck, ShieldOff, Unplug, WandSparkles } from "lucide-react";
+import { Gauge, HeartPulse, Link, LocateFixed, ShieldCheck, ShieldOff, Unplug, WandSparkles } from "lucide-react";
 
 import type { DroneStatus } from "../features/drones/droneTypes";
-import { formatHeartbeatAge } from "../features/drones/droneUtils";
+import { formatHeartbeatAge, localizationMode } from "../features/drones/droneUtils";
 import { getStateNode } from "../features/drones/stateMachine";
 import { PressHoldButton } from "./PressHoldButton";
 
@@ -20,6 +20,7 @@ export function DroneInfoCard({ status, connected, disabled, onConnect, onDiscon
   const stateLabel = status ? (isConnected ? stateNode?.label ?? status.state : "Disconnected") : "No drone";
   const heartbeatLabel = isConnected ? formatHeartbeatAge(status?.last_heartbeat_age_ms ?? null) : "n/a";
   const hasConnectionControls = Boolean(onConnect && onDisconnect);
+  const localization = localizationMode(status?.localization);
 
   return (
     <section className="drone-info-card" aria-label="Selected drone information">
@@ -104,6 +105,15 @@ export function DroneInfoCard({ status, connected, disabled, onConnect, onDiscon
             value={heartbeatLabel}
             tone="heartbeat"
           />
+          {localization && (
+            <StatusBubble
+              ariaLabel={`Localization ${localization.label}`}
+              icon={<LocateFixed size={15} />}
+              title="Localization: what PX4 fuses"
+              value={localization.label}
+              tone={localization.warn ? "amber" : "muted"}
+            />
+          )}
         </div>
       )}
     </section>

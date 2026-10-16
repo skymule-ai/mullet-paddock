@@ -82,7 +82,11 @@ has nothing to deploy to.
 `ros2_adapter.py` subscribes to `/mullet/heartbeat` and drives discovery from it. It also
 reads `/mullet/recorder_status` (JSON in a `std_msgs/String`, from ergodic_mppi's recorder
 service; not yet in `mullet-interfaces`) into `DroneStatus.recorder`, and Record calls the
-`std_srvs/SetBool` it advertises. Recording only observes, so it is not gated on the flight state. Commands
+`std_srvs/SetBool` it advertises. Recording only observes, so it is not gated on the flight state.
+`/mullet/localization_status` (`mullet_interfaces/LocalizationStatus`, 1 Hz from mullet_core: which
+sources EKF2 fuses) rides on `DroneStatus.localization` and drives the read-only badge in
+`DroneInfoCard.tsx` through `localizationMode()`; with an older vendored `mullet_interfaces` the
+gateway runs without it. Commands
 use `rclpy` `ActionClient`s (takeoff, land, return_home) and `std_srvs/Trigger` clients
 (start_mission, hold) on the paths the heartbeat advertises, cached per path. A command
 returns once `mullet_core` accepts or rejects it; progress arrives through the heartbeat. ROS
