@@ -1,9 +1,24 @@
-import type { ActionAvailability, DroneStatus } from "./droneTypes";
+import type { ActionAvailability, DroneStatus, LocalizationStatus } from "./droneTypes";
 
 export function formatHeartbeatAge(ageMs: number | null): string {
   if (ageMs === null || Number.isNaN(ageMs)) return "n/a";
   if (ageMs < 1000) return `${ageMs} ms`;
   return `${(ageMs / 1000).toFixed(1)} s`;
+}
+
+// The operator's name for what EKF2 fuses, i.e. which mullet-px4 profile is in effect
+// (outdoor: GPS+compass, outdoor-vio: GPS+vision, indoor: vision only). `warn` flags a state
+// to look at before flying: dead reckoning, no position source, or heading not aligned.
+export function localizationMode(localization: LocalizationStatus | null | undefined): { label: string; warn: boolean } | null {
+  if (!localization) return null;
+  if (localization.dead_reckoning) return { label: "⚠ dead reckoning", warn: true };
+  const vision = localization.ev_pos || localization.ev_vel;
+  let label: string;
+  if (localization.gnss_pos && vision) label = "Outdoor · GPS+vision";
+  else if (localization.gnss_pos) label = localization.mag_hdg ? "Outdoor · GPS+compass" : "Outdoor · GPS";
+  else if (vision) label = localization.mag_hdg ? "Vision+compass · no GPS" : "Indoor · vision only";
+  else return { label: "No position source", warn: true };
+  return localization.yaw_aligned ? { label, warn: false } : { label: `${label} · yaw not aligned`, warn: true };
 }
 
 // Whether a mission framework on the drone has a prepared, preflight-checked mission to fly
