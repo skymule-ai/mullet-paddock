@@ -360,6 +360,25 @@ async def test_ros2_recorder_status_rides_on_the_drone_status(ros2_adapter: Ros2
 
 
 @pytest.mark.anyio
+async def test_ros2_localization_status_rides_on_the_drone_status(ros2_adapter: Ros2DroneAdapter):
+    adapter = ros2_adapter
+    now = time.monotonic()
+    outdoor = SimpleNamespace(drone_id="uav_0", gnss_pos=True, gnss_vel=True, mag_hdg=True, yaw_aligned=True)
+    # A status before the drone's first heartbeat is kept for it; missing fields read False.
+    await adapter._process_localization_status_on_loop(outdoor, now=now)
+    status = adapter._status_from_heartbeat(heartbeat(), now=now)
+
+    assert status.localization is not None
+    assert (status.localization.gnss_pos, status.localization.mag_hdg, status.localization.ev_pos) == (True, True, False)
+    await adapter._process_localization_status_on_loop(SimpleNamespace(drone_id="uav_0", ev_pos=True), now=now)
+    assert (await adapter.get_status("uav_0")).localization.ev_pos is True
+    await adapter._process_localization_status_on_loop(SimpleNamespace(drone_id="", gnss_pos=True), now=now)
+    # Gone quiet (mullet_core stopped, or no estimator flags): the badge drops out.
+    assert adapter._localization("uav_0", now + 10.0) is None
+    assert adapter._status_from_heartbeat(heartbeat()).localization is None
+
+
+@pytest.mark.anyio
 async def test_ros2_malformed_recorder_status_is_ignored(ros2_adapter: Ros2DroneAdapter):
     adapter = ros2_adapter
     adapter._status_from_heartbeat(heartbeat(), now=time.monotonic())

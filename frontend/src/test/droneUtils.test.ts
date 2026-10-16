@@ -1,8 +1,56 @@
 import { describe, expect, it } from "vitest";
 
-import { buildWebSocketUrl, formatHeartbeatAge, getActionAvailability, hasStartableMission } from "../features/drones/droneUtils";
+import type { LocalizationStatus } from "../features/drones/droneTypes";
+import {
+  buildWebSocketUrl,
+  formatHeartbeatAge,
+  getActionAvailability,
+  hasStartableMission,
+  localizationMode
+} from "../features/drones/droneUtils";
 import { DRONE_STATE_NODES, DRONE_STATES, getPossibleNextItems, getStateNode } from "../features/drones/stateMachine";
 import { baseStatus, idleStatus, readyMission } from "./fixtures";
+
+const noFusion: LocalizationStatus = {
+  gnss_pos: false,
+  gnss_vel: false,
+  ev_pos: false,
+  ev_vel: false,
+  ev_yaw: false,
+  mag_hdg: false,
+  baro_hgt: true,
+  rng_hgt: false,
+  yaw_aligned: true,
+  dead_reckoning: false
+};
+
+describe("localization mode", () => {
+  it("names each mullet-px4 profile from the EKF2 flags", () => {
+    expect(localizationMode({ ...noFusion, gnss_pos: true, gnss_vel: true, mag_hdg: true })).toEqual({
+      label: "Outdoor · GPS+compass",
+      warn: false
+    });
+    expect(localizationMode({ ...noFusion, gnss_pos: true, mag_hdg: true, ev_pos: true, ev_vel: true })).toEqual({
+      label: "Outdoor · GPS+vision",
+      warn: false
+    });
+    expect(localizationMode({ ...noFusion, ev_pos: true, ev_yaw: true })).toEqual({ label: "Indoor · vision only", warn: false });
+  });
+
+  it("warns on dead reckoning, no position source and unaligned heading", () => {
+    expect(localizationMode({ ...noFusion, gnss_pos: true, dead_reckoning: true })).toEqual({ label: "⚠ dead reckoning", warn: true });
+    expect(localizationMode({ ...noFusion, mag_hdg: true })).toEqual({ label: "No position source", warn: true });
+    expect(localizationMode({ ...noFusion, ev_pos: true, ev_yaw: true, yaw_aligned: false })).toEqual({
+      label: "Indoor · vision only · yaw not aligned",
+      warn: true
+    });
+  });
+
+  it("shows nothing without a status", () => {
+    expect(localizationMode(null)).toBeNull();
+    expect(localizationMode(undefined)).toBeNull();
+  });
+});
 
 describe("drone utilities", () => {
   it("formats heartbeat age", () => {

@@ -45,6 +45,21 @@ export interface RecorderStatus {
   detail: string;
 }
 
+// Which sources PX4's EKF2 fuses, from mullet_core's /mullet/localization_status (1 Hz).
+// Display only: the localization profile is switched on the drone (mullet-px4), never here.
+export interface LocalizationStatus {
+  gnss_pos: boolean;
+  gnss_vel: boolean;
+  ev_pos: boolean;
+  ev_vel: boolean;
+  ev_yaw: boolean;
+  mag_hdg: boolean;
+  baro_hgt: boolean;
+  rng_hgt: boolean;
+  yaw_aligned: boolean;
+  dead_reckoning: boolean;
+}
+
 export interface DroneStatus {
   id: string;
   namespace: string;
@@ -81,6 +96,8 @@ export interface DroneStatus {
   missions?: MissionFramework[];
   // Absent or null when the drone runs no recorder, or it went quiet.
   recorder?: RecorderStatus | null;
+  // Absent or null when the drone publishes no localization status, or it went quiet.
+  localization?: LocalizationStatus | null;
 }
 
 export interface DroneEvent {
