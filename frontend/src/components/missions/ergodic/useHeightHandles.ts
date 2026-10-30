@@ -284,6 +284,12 @@ function withBlob(draft: Draft, index: number, blob: Blob): Draft {
   return { ...draft, blobs: draft.blobs.map((item, itemIndex) => (itemIndex === index ? blob : item)) };
 }
 
+// Grabbing a knob or gizmo prevents the default, which also keeps the keyboard focus where it was.
+// A number being typed must commit before the drag starts, or its blur would later undo the drag.
+function commitFocusedField(): void {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}
+
 function wrapDelta(delta: number): number {
   if (delta > Math.PI) return delta - 2 * Math.PI;
   if (delta < -Math.PI) return delta + 2 * Math.PI;
@@ -329,6 +335,7 @@ export function useHeightHandles(map: MapLibreMap | null): void {
 
     const onSvgDown = (event: MouseEvent) => {
       const node = event.target as SVGElement;
+      commitFocusedField();
       const { draft, readOnly } = store.getState();
       if (readOnly || event.button !== 0 || !node.dataset.kind) return;
       event.preventDefault();
@@ -437,6 +444,7 @@ export function useHeightHandles(map: MapLibreMap | null): void {
         button.addEventListener("mousedown", (event) => {
           event.preventDefault();
           event.stopPropagation();
+          commitFocusedField();
           const target = JSON.parse(button.dataset.target ?? "null") as HeightTarget | null;
           if (target) dragging = { kind: "height", target };
         });

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MissionBuilderPage } from "../components/missions/MissionBuilderPage";
+import { NumberField } from "../components/ui/NumberField";
 import { droneNear } from "../components/missions/ergodic/useMapEditor";
 import { useDroneStore } from "../features/drones/droneStore";
 import { newDraft } from "../features/missions/ergodic/draft";
@@ -85,6 +86,46 @@ describe("MissionBuilderPage", () => {
     expect(frameworkButton()).toBeTruthy();
   });
 
+  it("types into every kind of field, one undo step per commit", () => {
+    useErgodicDraft.getState().reset({
+      ...newDraft([0, 0]),
+      area: { kind: "rect", center: [0, 0], width: 40, length: 40, rotation: 0 },
+      obstacles: [{ kind: "circle", center: [-10, -10], radius: 2, height: 4 }],
+      blobs: [{ mean: [5, 5], altitude: 3, sigmaMajor: 3, sigmaMinor: 1.5, sigmaVertical: 1, bearing: 0, pitch: 0, roll: 0, weight: 1 }]
+    });
+    render(<MissionBuilderPage />);
+    fireEvent.click(frameworkButton());
+    const enter = (label: string, text: string) => {
+      const input = screen.getByLabelText(label);
+      fireEvent.change(input, { target: { value: "" } });
+      fireEvent.change(input, { target: { value: text } });
+      fireEvent.blur(input);
+    };
+    const draft = () => useErgodicDraft.getState().draft;
+
+    fireEvent.click(screen.getByRole("button", { name: /Obstacles$/ }));
+    enter("Height (m)", "2.5");
+    expect(draft().obstacles[0].height).toBe(2.5);
+
+    fireEvent.click(screen.getByRole("button", { name: /Density$/ }));
+    enter("Alt (m)", "6.5");
+    enter("σ vert (m)", "0.5");
+    expect(draft().blobs[0]).toMatchObject({ altitude: 6.5, sigmaVertical: 0.5 });
+    enter("Gaussians", "7");
+    expect((screen.getByLabelText("Gaussians") as HTMLInputElement).value).toBe("7");
+    enter("σ min (m)", "1.5");
+    expect((screen.getByLabelText("σ min (m)") as HTMLInputElement).value).toBe("1.5");
+
+    fireEvent.click(screen.getByRole("button", { name: /Mission$/ }));
+    enter("Duration (s)", "120");
+    enter("Max speed (m/s)", "0.75");
+    expect(draft().settings).toMatchObject({ durationS: 120, vehicle: { max_speed_mps: 0.75 } });
+
+    useErgodicDraft.getState().undo();
+    expect(draft().settings.vehicle.max_speed_mps).toBe(1.5);
+    expect(draft().settings.durationS).toBe(120);
+  });
+
   it("treats map buildings as read-only obstacles", () => {
     useErgodicDraft.getState().reset({
       ...newDraft([0, 0]),
@@ -108,6 +149,101 @@ describe("MissionBuilderPage", () => {
     expect(heights[1].disabled).toBe(false);
     expect(screen.queryByRole("button", { name: "Delete obstacle 1" })).toBeNull();
     expect(screen.getByRole("button", { name: "Delete obstacle 2" })).toBeTruthy();
+  });
+});
+
+describe("NumberField", () => {
+  afterEach(cleanup);
+
+  const setup = (props: { value?: number; min?: number; max?: number } = {}) => {
+    const onChange = vi.fn();
+    render(<NumberField label="Field" value={1} onChange={onChange} {...props} />);
+    return { onChange, input: screen.getByLabelText("Field") as HTMLInputElement };
+  };
+  const type = (input: HTMLInputElement, text: string) => fireEvent.change(input, { target: { value: text } });
+
+  it("keeps a cleared box empty while typing, then commits the new number on blur", () => {
+    const { onChange, input } = setup({ min: 0.1 });
+
+    type(input, "");
+    expect(input.value).toBe("");
+    expect(onChange).not.toHaveBeenCalled();
+    type(input, "7");
+    expect(input.value).toBe("7");
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(7);
+  });
+
+  it("lets a value pass through the out-of-range steps of typing it", () => {
+    const decimal = setup({ min: 0.1 });
+    type(decimal.input, "0");
+    expect(decimal.input.value).toBe("0");
+    type(decimal.input, "0.5");
+    fireEvent.blur(decimal.input);
+    expect(decimal.onChange).toHaveBeenCalledWith(0.5);
+    cleanup();
+
+    const tens = setup({ min: 5, value: 6 });
+    type(tens.input, "1");
+    expect(tens.input.value).toBe("1");
+    type(tens.input, "12");
+    fireEvent.blur(tens.input);
+    expect(tens.onChange).toHaveBeenCalledWith(12);
+  });
+
+  it("flags an out-of-range entry while typing and clamps it on commit", () => {
+    const { onChange, input } = setup({ min: 0.5, max: 10 });
+
+    expect(input.getAttribute("aria-invalid")).toBe("false");
+    type(input, "50");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith(10);
+  });
+
+  it("commits on Enter and reverts on Escape", () => {
+    const { onChange, input } = setup();
+
+    type(input, "3");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(3);
+
+    onChange.mockClear();
+    type(input, "9");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input.value).toBe("1");
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("restores the last value when the box is left empty, and flags it until then", () => {
+    const { onChange, input } = setup();
+
+    type(input, "");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe("1");
+  });
+
+  it("does not edit anything when the number is unchanged or the box was only visited", () => {
+    const { onChange, input } = setup();
+
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    type(input, "1.0");
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("follows the value when it changes from outside, as a map drag does", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<NumberField label="Field" value={1} onChange={onChange} />);
+    rerender(<NumberField label="Field" value={4.5} onChange={onChange} />);
+    expect((screen.getByLabelText("Field") as HTMLInputElement).value).toBe("4.5");
   });
 });
 
