@@ -1451,6 +1451,24 @@ button {
   font-size: 0.82rem;
 }
 
+/* Number boxes are typed into; the spinners are too small to hit and the arrow keys still step. */
+input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.mission-form input[aria-invalid="true"],
+.mission-items input[aria-invalid="true"] {
+  border-color: #dc2626;
+  outline: 1px solid #dc2626;
+}
+
 .mission-choice-list,
 .ergodic-builder,
 .mission-framework {
