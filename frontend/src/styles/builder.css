@@ -254,19 +254,98 @@
   grid-column: span 2;
 }
 
-.mission-items li {
+.mission-items {
+  max-height: 34vh;
+  overflow-y: auto;
+}
+
+.item-row {
+  display: flex;
+  gap: 4px;
+}
+
+.item-row-select {
   display: grid;
-  align-items: end;
+  min-width: 0;
+  min-height: var(--control-height);
+  flex: 1;
+  gap: 1px;
+  border-width: 1px;
+  border-color: var(--line);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.item-row-select:hover {
+  background: var(--surface-hover);
+}
+
+.item-row-select[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--surface-raised);
+}
+
+.item-row-title {
+  display: flex;
+  align-items: center;
   gap: 6px;
-  grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto;
+}
+
+.item-row-select small {
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}
+
+.mission-inspector {
+  position: absolute;
+  top: var(--gap);
+  right: var(--gap);
+  width: var(--side-card-width);
+  /* Stops above the map tools and the navigator in the corner. */
+  max-height: calc(100% - 180px);
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.inspector-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inspector-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-lg);
+  line-height: 1.2;
+}
+
+.inspector-note,
+.inspector-vertex {
+  grid-column: 1 / -1;
+}
+
+.inspector-vertex {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inspector-vertex label {
+  display: grid;
+  align-content: start;
+  gap: 2px;
 }
 
 .blob-swatch {
   display: inline-grid;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
   place-items: center;
-  margin-bottom: 8px;
   border-radius: 50%;
   color: var(--primary-text);
   font-size: var(--text-xs);

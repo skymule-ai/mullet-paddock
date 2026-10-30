@@ -17,6 +17,7 @@ import {
   isSimple,
   moveBlobHandle,
   moveShapeHandle,
+  pickItem,
   rectFromCorners,
   removeBlob,
   removeVertex,
@@ -25,10 +26,11 @@ import {
   type Draft,
   type Handle,
   type HandleKind,
+  type ItemRef,
   type Obstacle
 } from "../../../features/missions/ergodic/draft";
 import { withMapBuildings } from "../../../features/missions/ergodic/buildings";
-import { defaultTool, useErgodicDraft } from "../../../features/missions/ergodic/draftStore";
+import { defaultTool, useErgodicDraft, type Step } from "../../../features/missions/ergodic/draftStore";
 import { addMissionLayers, HANDLE_LAYER, invalidateHeatmap, MISSION_SOURCE, readBuildingFootprints, removeMissionLayers, renderMission, type HandleTarget } from "./ergodicLayers";
 
 const HIT_PX = 7;
@@ -89,6 +91,19 @@ function itemOf(draft: Draft, target: HandleTarget): AreaShape | Obstacle | Blob
   }
 }
 
+/** The kind of item a step selects on the map. */
+function selectableLayer(step: Step): ItemRef["layer"] | null {
+  switch (step) {
+    case "obstacles":
+      return "obstacle";
+    case "density":
+      return "blob";
+    case "environment":
+    case "mission":
+      return null;
+  }
+}
+
 /**
  * The GPS position of the drone nearest to a screen point, if one is within {@link SNAP_PX}.
  *
@@ -136,9 +151,9 @@ export function useMapEditor(map: MapLibreMap | null): void {
       toLocal(droneNear(map, event.point) ?? [event.lngLat.lat, event.lngLat.lng], store.getState().draft.anchor);
     const render = () => {
       frame = 0;
-      const { draft, step, tool, view, readOnly } = store.getState();
+      const { draft, step, tool, view, readOnly, selected } = store.getState();
       const outlinePoints = polygon && pointer ? [...polygon, pointer] : polygon;
-      renderMission(map, draft, { step, tool, view, readOnly, sketch: outlinePoints });
+      renderMission(map, draft, { step, tool, view, readOnly, selected, sketch: outlinePoints });
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(render);
@@ -157,14 +172,22 @@ export function useMapEditor(map: MapLibreMap | null): void {
     // Every area change re-reads the basemap buildings it touches, inside the same undo step.
     const withBuildings = (draft: Draft): Draft => (store.getState().mapBuildings ? withMapBuildings(draft, readBuildingFootprints(map)) : draft);
 
+    // A newly drawn item opens in the inspector, ready to be set exactly.
+    const selectLast = (layer: ItemRef["layer"]) => {
+      const { draft, select } = store.getState();
+      select({ layer, index: (layer === "blob" ? draft.blobs : draft.obstacles).length - 1 });
+    };
+
     const finishPolygon = () => {
       const state = store.getState();
       if (!polygon || polygon.length < 3 || !isSimple(polygon)) return;
       const shape = { kind: "polygon" as const, points: polygon };
-      if (state.step === "environment") state.edit(withBuildings({ ...state.draft, area: shape }));
+      const isArea = state.step === "environment";
+      if (isArea) state.edit(withBuildings({ ...state.draft, area: shape }));
       else state.edit({ ...state.draft, obstacles: [...state.draft.obstacles, { ...shape, height: DEFAULT_OBSTACLE_HEIGHT_M }] });
       polygon = null;
       state.setTool("select");
+      if (!isArea) selectLast("obstacle");
     };
 
     const onMouseDown = (event: MapMouseEvent) => {
@@ -178,6 +201,7 @@ export function useMapEditor(map: MapLibreMap | null): void {
         if (!item) return;
         event.preventDefault();
         map.dragPan.disable();
+        if (hit.target.layer !== "area") store.getState().select(hit.target);
         if ("mean" in item) {
           grab = hit;
           return;
@@ -221,6 +245,7 @@ export function useMapEditor(map: MapLibreMap | null): void {
       if (!grab && !sketch) return;
       const state = store.getState();
       const drew = sketch !== null && state.dragOrigin !== null;
+      const drewObstacle = drew && state.step !== "environment";
       const areaChanged = state.dragOrigin !== null && state.draft.area !== state.dragOrigin.area;
       if (areaChanged) state.preview(withBuildings(state.draft));
       grab = null;
@@ -228,10 +253,18 @@ export function useMapEditor(map: MapLibreMap | null): void {
       map.dragPan.enable();
       state.commit();
       if (drew) state.setTool("select");
+      if (drewObstacle) selectLast("obstacle");
     };
 
     const onClick = (event: MapMouseEvent) => {
       const state = store.getState();
+      // The 3D density step picks blobs where they float, in useHeightHandles.
+      const pickedInOverlay = state.view === "3d" && state.step === "density";
+      if (state.tool === "select" && !pickedInOverlay && !handleAt(event)) {
+        // The raw position, not the drone-snapped one: a drone standing nearby must not change what was clicked.
+        const at = toLocal([event.lngLat.lat, event.lngLat.lng], state.draft.anchor);
+        state.select(pickItem(state.draft, selectableLayer(state.step), at));
+      }
       if (state.readOnly) return;
       const point = local(event);
       if (state.tool === "polygon" && state.step !== "density") {
@@ -246,6 +279,7 @@ export function useMapEditor(map: MapLibreMap | null): void {
         const blob: Blob = { mean: point, altitude: Math.round(state.draft.settings.maxAltitudeM / 2), sigmaMajor: 3, sigmaMinor: 1.5, sigmaVertical: 1, bearing: 0, pitch: 0, roll: 0, weight: 1 };
         state.edit({ ...state.draft, blobs: addBlob(state.draft.blobs, blob) });
         state.setTool("select");
+        selectLast("blob");
       }
     };
 
@@ -271,9 +305,13 @@ export function useMapEditor(map: MapLibreMap | null): void {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return;
       const state = store.getState();
-      if (event.key === "Escape" && polygon) {
-        polygon = null;
-        schedule();
+      if (event.key === "Escape") {
+        if (polygon) {
+          polygon = null;
+          schedule();
+        } else {
+          state.select(null);
+        }
       } else if (event.key === "Enter" && polygon) {
         finishPolygon();
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {

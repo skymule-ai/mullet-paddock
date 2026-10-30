@@ -15,6 +15,7 @@ import { MissionStatusCard } from "../MissionStatusCard";
 import { BuilderToolbar } from "./BuilderToolbar";
 import { DensityPanel } from "./DensityPanel";
 import { readBuildingFootprints } from "./ergodicLayers";
+import { ItemInspector } from "./ItemInspector";
 import { MissionSettings } from "./MissionSettings";
 import { ObstacleList } from "./ObstacleList";
 import { useBuilderCamera } from "./useBuilderCamera";
@@ -41,8 +42,8 @@ const STEP_TOOLS: Record<Step, Tool[]> = {
 };
 const STEP_HINTS: Record<Step, string> = {
   environment: "Drag a rectangle or click polygon points (click the first point or press Enter to close). Drag corners to resize, the orange knob to rotate, an edge midpoint to add a vertex; double-click a vertex to remove it.",
-  obstacles: "Draw rectangles, circles or polygons inside the environment and set each height (in the 3D view, drag the knob on top up or down). Drag the centre to move; double-click it to delete. Map buildings are immutable obstacles from the tiles on screen: keep the environment in view at street zoom.",
-  density: "Click to place a Gaussian on the ground, drag its handles to stretch and turn it, or generate a random mixture. In the 3D view click a blob's centre dot or outline to select it: drag the N/E/Up arrows to move it, a ring to rotate it around that fixed axis, a white tip to stretch that sigma. Click the empty map or press Escape to deselect. Weights always sum to 1.",
+  obstacles: "Draw rectangles, circles or polygons inside the environment. Select one to type its size, position and height (in the 3D view, or drag the knob on top up or down). Drag the centre to move; double-click it to delete. Map buildings come from the tiles on screen, so keep the environment in view at street zoom: their footprint is fixed, but select one to correct its height.",
+  density: "Click to place a Gaussian on the ground, drag its handles to stretch and turn it, or generate a random mixture. Select one to type every parameter. In the 3D view click a blob's centre dot or outline to select it: drag the N/E/Up arrows to move it, a ring to rotate it around that fixed axis, a white tip to stretch that sigma. Click the empty map or press Escape to deselect. Weights always sum to 1.",
   mission: "Name the mission, set its limits, then deploy it to the drone or download it."
 };
 interface ErgodicBuilderProps {
@@ -60,7 +61,7 @@ interface ErgodicBuilderProps {
 export function ErgodicBuilder({ map, drone, onBack }: ErgodicBuilderProps) {
   useMapEditor(map);
   useHeightHandles(map);
-  const { draft, step, tool, view, readOnly, mapBuildings, edit, reset, setStep, setTool, setMapBuildings } = useErgodicDraft();
+  const { draft, step, tool, view, readOnly, mapBuildings, selected, edit, reset, select, setStep, setTool, setMapBuildings } = useErgodicDraft();
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null);
   // Drones with a GPS fix: clicks next to one snap to it (useMapEditor), so they work as landmarks.
   const landmarks = useDroneStore((state) =>
@@ -144,110 +145,117 @@ export function ErgodicBuilder({ map, drone, onBack }: ErgodicBuilderProps) {
     });
 
   return (
-    <div className="ergodic-builder">
-      <div className="mission-builder-titlebar">
-        <button type="button" className="icon-button" aria-label="Back to frameworks" title="Back to frameworks" onClick={onBack}>
-          <ArrowLeft size={16} />
-        </button>
-        <div>
-          <strong>{FRAMEWORK.label}</strong>
-          <small>
-            {SCHEMA} · {drone ? drone.id : "offline"}
-          </small>
-        </div>
-      </div>
-
-      <BuilderToolbar
-        onOpen={open}
-        onDownload={() => void download()}
-        onDownloadOffline={() => void downloadOffline()}
-        busy={busy}
-      />
-
-      {readOnly && (
-        <div className="mission-readonly">
-          <span>Inspecting a stored mission</span>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => reset({ ...draft, settings: { ...draft.settings, missionId: `${draft.settings.missionId}-copy` } })}
-          >
-            <Copy size={14} />
-            Edit a copy
-          </button>
-        </div>
-      )}
-
-      <nav className="mission-steps" aria-label="Builder steps">
-        {STEPS.map((candidate, index) => (
-          <button key={candidate} type="button" className={candidate === step ? "active" : ""} aria-current={candidate === step ? "step" : undefined} onClick={() => setStep(candidate)}>
-            <span>{index + 1}</span>
-            {STEP_LABELS[candidate]}
-          </button>
-        ))}
-      </nav>
-
-      {!readOnly && STEP_TOOLS[step].length > 0 && (
-        <div className="mission-tools" role="radiogroup" aria-label="Drawing tool">
-          {STEP_TOOLS[step].map((candidate) => (
-            <button key={candidate} type="button" role="radio" aria-checked={tool === candidate} className={tool === candidate ? "active" : ""} onClick={() => setTool(candidate)}>
-              {TOOL_ICONS[candidate]}
-              {TOOL_LABELS[candidate]}
+    <>
+      <aside className="card mission-builder-panel" aria-label="Mission builder">
+        <div className="ergodic-builder">
+          <div className="mission-builder-titlebar">
+            <button type="button" className="icon-button" aria-label="Back to frameworks" title="Back to frameworks" onClick={onBack}>
+              <ArrowLeft size={16} />
             </button>
-          ))}
+            <div>
+              <strong>{FRAMEWORK.label}</strong>
+              <small>
+                {SCHEMA} · {drone ? drone.id : "offline"}
+              </small>
+            </div>
+          </div>
+
+          <BuilderToolbar
+            onOpen={open}
+            onDownload={() => void download()}
+            onDownloadOffline={() => void downloadOffline()}
+            busy={busy}
+          />
+
+          {readOnly && (
+            <div className="mission-readonly">
+              <span>Inspecting a stored mission</span>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => reset({ ...draft, settings: { ...draft.settings, missionId: `${draft.settings.missionId}-copy` } })}
+              >
+                <Copy size={14} />
+                Edit a copy
+              </button>
+            </div>
+          )}
+
+          <nav className="mission-steps" aria-label="Builder steps">
+            {STEPS.map((candidate, index) => (
+              <button key={candidate} type="button" className={candidate === step ? "active" : ""} aria-current={candidate === step ? "step" : undefined} onClick={() => setStep(candidate)}>
+                <span>{index + 1}</span>
+                {STEP_LABELS[candidate]}
+              </button>
+            ))}
+          </nav>
+
+          {!readOnly && STEP_TOOLS[step].length > 0 && (
+            <div className="mission-tools" role="radiogroup" aria-label="Drawing tool">
+              {STEP_TOOLS[step].map((candidate) => (
+                <button key={candidate} type="button" role="radio" aria-checked={tool === candidate} className={tool === candidate ? "active" : ""} onClick={() => setTool(candidate)}>
+                  {TOOL_ICONS[candidate]}
+                  {TOOL_LABELS[candidate]}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="mission-hint">{STEP_HINTS[step]}</p>
+          {landmarks && !readOnly && <p className="mission-hint">GPS landmarks: {landmarks}. A click or drag next to a drone snaps to its position.</p>}
+
+          {step === "obstacles" && (
+            <>
+              <label className="mission-toggle">
+                <input
+                  type="checkbox"
+                  checked={mapBuildings}
+                  disabled={readOnly}
+                  onChange={(event) => {
+                    setMapBuildings(event.target.checked);
+                    edit(event.target.checked ? withMapBuildings(draft, map ? readBuildingFootprints(map) : []) : withoutMapBuildings(draft));
+                  }}
+                />
+                Map buildings as obstacles
+              </label>
+              <ObstacleList draft={draft} readOnly={readOnly} selected={selected} onSelect={select} onEdit={edit} />
+            </>
+          )}
+          {step === "density" && (
+            <DensityPanel draft={draft} readOnly={readOnly} selected={selected} onSelect={select} onEdit={edit} onError={(message) => setNotice({ ok: false, message })} />
+          )}
+          {step === "mission" && (
+            <>
+              <MissionSettings draft={draft} readOnly={readOnly} onEdit={edit} />
+              <button
+                className="btn btn-primary btn-command"
+                type="button"
+                disabled={!deployable || busy || warnings.some((warning) => warning.level === "error")}
+                title={drone ? "Validates the mission on the drone and runs its preflight; Start mission flies it once READY" : "Select a drone to deploy"}
+                onClick={() => void deploy()}
+              >
+                Deploy
+              </button>
+              {framework && <MissionStatusCard mission={framework} />}
+            </>
+          )}
+
+          {notice && (
+            <p className={`mission-result ${notice.ok ? "ok" : "fail"}`} role="status">
+              {notice.message}
+            </p>
+          )}
+          {warnings.length > 0 && (
+            <ul className="mission-warnings" aria-label="Mission checks">
+              {warnings.map((warning) => (
+                <li key={warning.message} className={warning.level}>
+                  {warning.message}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-      )}
-      <p className="mission-hint">{STEP_HINTS[step]}</p>
-      {landmarks && !readOnly && <p className="mission-hint">GPS landmarks: {landmarks}. A click or drag next to a drone snaps to its position.</p>}
-
-      {step === "obstacles" && (
-        <>
-          <label className="mission-toggle">
-            <input
-              type="checkbox"
-              checked={mapBuildings}
-              disabled={readOnly}
-              onChange={(event) => {
-                setMapBuildings(event.target.checked);
-                edit(event.target.checked ? withMapBuildings(draft, map ? readBuildingFootprints(map) : []) : withoutMapBuildings(draft));
-              }}
-            />
-            Map buildings as obstacles
-          </label>
-          <ObstacleList draft={draft} readOnly={readOnly} onEdit={edit} />
-        </>
-      )}
-      {step === "density" && <DensityPanel draft={draft} readOnly={readOnly} onEdit={edit} onError={(message) => setNotice({ ok: false, message })} />}
-      {step === "mission" && (
-        <>
-          <MissionSettings draft={draft} readOnly={readOnly} onEdit={edit} />
-          <button
-            className="btn btn-primary btn-command"
-            type="button"
-            disabled={!deployable || busy || warnings.some((warning) => warning.level === "error")}
-            title={drone ? "Validates the mission on the drone and runs its preflight; Start mission flies it once READY" : "Select a drone to deploy"}
-            onClick={() => void deploy()}
-          >
-            Deploy
-          </button>
-          {framework && <MissionStatusCard mission={framework} />}
-        </>
-      )}
-
-      {notice && (
-        <p className={`mission-result ${notice.ok ? "ok" : "fail"}`} role="status">
-          {notice.message}
-        </p>
-      )}
-      {warnings.length > 0 && (
-        <ul className="mission-warnings" aria-label="Mission checks">
-          {warnings.map((warning) => (
-            <li key={warning.message} className={warning.level}>
-              {warning.message}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+      </aside>
+      {selected && <ItemInspector draft={draft} item={selected} readOnly={readOnly} onEdit={edit} onClose={() => select(null)} />}
+    </>
   );
 }

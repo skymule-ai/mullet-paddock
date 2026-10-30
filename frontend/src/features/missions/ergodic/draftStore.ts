@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import type { LatLon } from "../geo";
-import { newDraft, type Draft } from "./draft";
+import { newDraft, type Draft, type ItemRef } from "./draft";
 
 export const STEPS = ["environment", "obstacles", "density", "mission"] as const;
 export type Step = (typeof STEPS)[number];
@@ -25,6 +25,8 @@ interface DraftStoreState {
   readOnly: boolean;
   /** Basemap buildings touching the area become obstacles, refreshed on every area edit. */
   mapBuildings: boolean;
+  /** The obstacle or Gaussian open in the inspector and highlighted on the map. */
+  selected: ItemRef | null;
   /**
    * Replaces the whole draft and forgets the history (new mission, opened file, stored spec).
    * Building import starts on only for a mission without obstacles, so reopening a spec never
@@ -45,6 +47,17 @@ interface DraftStoreState {
   setTool: (tool: Tool) => void;
   setView: (view: View) => void;
   setMapBuildings: (enabled: boolean) => void;
+  select: (item: ItemRef | null) => void;
+}
+
+/**
+ * The selection after the draft changes. References are positions, so one survives only while its
+ * list keeps its length: removing or restoring an item would leave it naming a different one.
+ */
+function keptSelection(selected: ItemRef | null, before: Draft, after: Draft): ItemRef | null {
+  if (!selected) return null;
+  const list = (draft: Draft) => (selected.layer === "blob" ? draft.blobs : draft.obstacles);
+  return list(before).length === list(after).length ? selected : null;
 }
 
 /**
@@ -60,6 +73,7 @@ export const useErgodicDraft = create<DraftStoreState>((set, get) => ({
   view: "2d",
   readOnly: false,
   mapBuildings: true,
+  selected: null,
   reset: (draft, readOnly = false) =>
     set({
       draft,
@@ -68,13 +82,14 @@ export const useErgodicDraft = create<DraftStoreState>((set, get) => ({
       dragOrigin: null,
       readOnly,
       mapBuildings: draft.obstacles.length === 0,
+      selected: null,
       step: "environment",
       tool: draft.area ? "select" : "rect"
     }),
   edit: (next) => {
-    const { draft, past, readOnly } = get();
+    const { draft, past, readOnly, selected } = get();
     if (readOnly || next === draft) return;
-    set({ draft: next, past: [...past, draft].slice(-HISTORY_LIMIT), future: [] });
+    set({ draft: next, past: [...past, draft].slice(-HISTORY_LIMIT), future: [], selected: keptSelection(selected, draft, next) });
   },
   preview: (next) => {
     const { draft, dragOrigin, readOnly } = get();
@@ -88,26 +103,27 @@ export const useErgodicDraft = create<DraftStoreState>((set, get) => ({
     set({ past: [...past, dragOrigin].slice(-HISTORY_LIMIT), future: [], dragOrigin: null });
   },
   undo: () => {
-    const { draft, past, future } = get();
+    const { draft, past, future, selected } = get();
     const previous = past[past.length - 1];
     if (!previous) return;
-    set({ draft: previous, past: past.slice(0, -1), future: [draft, ...future] });
+    set({ draft: previous, past: past.slice(0, -1), future: [draft, ...future], selected: keptSelection(selected, draft, previous) });
   },
   redo: () => {
-    const { draft, past, future } = get();
+    const { draft, past, future, selected } = get();
     const [next, ...rest] = future;
     if (!next) return;
-    set({ draft: next, past: [...past, draft], future: rest });
+    set({ draft: next, past: [...past, draft], future: rest, selected: keptSelection(selected, draft, next) });
   },
   clear: () => {
     const { draft, edit } = get();
     edit({ ...draft, area: null, obstacles: [], blobs: [] });
     set({ step: "environment", tool: "rect" });
   },
-  setStep: (step) => set({ step, tool: defaultTool(step, get().draft) }),
-  setTool: (tool) => set({ tool }),
+  setStep: (step) => set({ step, tool: defaultTool(step, get().draft), selected: null }),
+  setTool: (tool) => set(tool === "select" ? { tool } : { tool, selected: null }),
   setView: (view) => set({ view }),
-  setMapBuildings: (mapBuildings) => set({ mapBuildings })
+  setMapBuildings: (mapBuildings) => set({ mapBuildings }),
+  select: (selected) => set({ selected })
 }));
 
 /**

@@ -35,9 +35,10 @@ export type Shape = Rect | Circle | Polygon;
 export type AreaShape = Rect | Polygon;
 /**
  * An obstacle footprint and its height above the EKF origin, in metres. `fromMap` marks a
- * building imported from the basemap, which the builder replaces whenever the area changes.
+ * building imported from the basemap, which the builder replaces whenever the area changes;
+ * `heightOverride` marks one whose height the operator corrected, which that refresh keeps.
  */
-export type Obstacle = Shape & { height: number; fromMap?: boolean };
+export type Obstacle = Shape & { height: number; fromMap?: boolean; heightOverride?: boolean };
 
 /** One Gaussian of the target density. */
 export interface Blob {
@@ -95,9 +96,20 @@ export interface Handle {
   position: NorthEast;
 }
 
+/** An obstacle or Gaussian of the draft, by its position in the list. */
+export interface ItemRef {
+  layer: "obstacle" | "blob";
+  index: number;
+}
+
 const CIRCLE_SEGMENTS = 64;
-const MIN_SIZE_M = 0.5;
-const MIN_SIGMA_M = 0.2;
+export const MIN_SIZE_M = 0.5;
+export const MIN_SIGMA_M = 0.2;
+export const MAX_SIGMA_M = 200;
+export const MIN_OBSTACLE_HEIGHT_M = 0.1;
+export const MIN_BLOB_ALTITUDE_M = 0.1;
+// A blob is grabbed within its dashed 2-sigma ring.
+const PICK_SIGMAS = 2;
 
 // --- Vectors ---------------------------------------------------------------------------------
 
@@ -165,6 +177,37 @@ export function newDraft(anchor: LatLon, now: Date = new Date()): Draft {
  */
 export function is3d(mode: CommandMode): boolean {
   return mode.endsWith("_3d");
+}
+
+/**
+ * Radians to degrees, for the fields an operator reads.
+ *
+ * @param radians - An angle.
+ * @returns Degrees.
+ */
+export function toDegrees(radians: number): number {
+  return (radians * 180) / Math.PI;
+}
+
+/**
+ * Degrees to radians, as the draft stores angles.
+ *
+ * @param degrees - An angle.
+ * @returns Radians.
+ */
+export function fromDegrees(degrees: number): number {
+  return (degrees * Math.PI) / 180;
+}
+
+/**
+ * Whether two references name the same item.
+ *
+ * @param a - A reference, or `null`.
+ * @param b - The reference to compare with.
+ * @returns True for the same layer and position.
+ */
+export function sameItem(a: ItemRef | null, b: ItemRef): boolean {
+  return a?.layer === b.layer && a.index === b.index;
 }
 
 // --- Geometry --------------------------------------------------------------------------------
@@ -269,6 +312,37 @@ export function isSimple(ring: NorthEast[]): boolean {
     }
   }
   return true;
+}
+
+/**
+ * The item a click on the map lands on, among those the step edits.
+ *
+ * @param draft - The mission.
+ * @param layer - `obstacle` or `blob`; the environment and mission steps pass `null`.
+ * @param point - Where the click landed.
+ * @returns The first obstacle containing the point (drawn ones list before buildings), or the blob
+ *   whose 2-sigma ellipse holds it most tightly; `null` when none does.
+ */
+export function pickItem(draft: Draft, layer: ItemRef["layer"] | null, point: NorthEast): ItemRef | null {
+  if (layer === "obstacle") {
+    const index = draft.obstacles.findIndex((obstacle) => clearance(point, obstacle) <= 0);
+    return index >= 0 ? { layer, index } : null;
+  }
+  if (layer === "blob") {
+    let picked: ItemRef | null = null;
+    let tightest = PICK_SIGMAS;
+    draft.blobs.forEach((blob, index) => {
+      const [u, v] = axes(blob.bearing);
+      const offset = sub(point, blob.mean);
+      const sigmas = Math.hypot(dot(offset, u) / blob.sigmaMajor, dot(offset, v) / blob.sigmaMinor);
+      if (sigmas <= tightest) {
+        tightest = sigmas;
+        picked = { layer, index };
+      }
+    });
+    return picked;
+  }
+  return null;
 }
 
 // --- Handles ---------------------------------------------------------------------------------

@@ -11,10 +11,13 @@ import {
   moveShapeHandle,
   newDraft,
   outline,
+  fromDegrees,
+  pickItem,
   rectFromCorners,
   removeBlob,
   removeVertex,
   setBlobWeight,
+  toDegrees,
   shapeHandles,
   type Blob,
   type Polygon,
@@ -265,5 +268,68 @@ describe("the ergodic/3 field scene the drone reads", () => {
       vehicle: { ...draft.settings.vehicle, max_speed_mps: 1.5, max_vertical_speed_mps: 0.5 }
     };
     await expect(`${JSON.stringify(toSpec(draft), null, 2)}\n`).toMatchFileSnapshot("./fixtures/paddock_3d_spec.json");
+  });
+});
+
+describe("picking items on the map", () => {
+  const blob = (mean: [number, number]) => ({ mean, altitude: 3, sigmaMajor: 4, sigmaMinor: 1, sigmaVertical: 1, bearing: 0, pitch: 0, roll: 0, weight: 0.5 });
+  const base = newDraft([0, 0]);
+
+  it("finds the obstacle under the point, drawn ones first", () => {
+    const draft = {
+      ...base,
+      obstacles: [
+        { kind: "circle" as const, center: [0, 0] as [number, number], radius: 2, height: 3 },
+        { kind: "rect" as const, center: [0, 0] as [number, number], width: 10, length: 10, rotation: 0, height: 3, fromMap: true }
+      ]
+    };
+
+    expect(pickItem(draft, "obstacle", [1, 0])).toEqual({ layer: "obstacle", index: 0 });
+    expect(pickItem(draft, "obstacle", [4, 0])).toEqual({ layer: "obstacle", index: 1 });
+    expect(pickItem(draft, "obstacle", [50, 0])).toBeNull();
+  });
+
+  it("finds a blob within its 2-sigma ellipse, respecting the bearing", () => {
+    const draft = { ...base, blobs: [blob([0, 0])] };
+
+    // North is the long axis: 2 sigma is 8 m along it and 2 m across.
+    expect(pickItem(draft, "blob", [7.5, 0])).toEqual({ layer: "blob", index: 0 });
+    expect(pickItem(draft, "blob", [0, 3])).toBeNull();
+
+    const turned = { ...base, blobs: [{ ...blob([0, 0]), bearing: Math.PI / 2 }] };
+    expect(pickItem(turned, "blob", [0, 7.5])).toEqual({ layer: "blob", index: 0 });
+    expect(pickItem(turned, "blob", [7.5, 0])).toBeNull();
+  });
+
+  it("prefers the blob the point sits deepest in", () => {
+    const draft = { ...base, blobs: [blob([0, 0]), blob([2, 0])] };
+
+    expect(pickItem(draft, "blob", [1.9, 0])).toEqual({ layer: "blob", index: 1 });
+    expect(pickItem(draft, "blob", [0.1, 0])).toEqual({ layer: "blob", index: 0 });
+  });
+
+  it("picks nothing in a step without items", () => {
+    expect(pickItem({ ...base, blobs: [blob([0, 0])] }, null, [0, 0])).toBeNull();
+  });
+});
+
+describe("the spec keeps what the inspector sets", () => {
+  it("round-trips typed angles and a corrected building height", () => {
+    const draft = {
+      ...newDraft([44.6, 10.9]),
+      area: { kind: "rect" as const, center: [0, 0] as [number, number], width: 40, length: 40, rotation: 0 },
+      obstacles: [{ kind: "polygon" as const, points: [[0, 0], [4, 0], [4, 4]] as [number, number][], height: 25.5, fromMap: true, heightOverride: true }],
+      blobs: [{ mean: [5, 5] as [number, number], altitude: 6, sigmaMajor: 9, sigmaMinor: 2.5, sigmaVertical: 1.5, bearing: fromDegrees(100), pitch: fromDegrees(40), roll: fromDegrees(-30), weight: 1 }]
+    };
+
+    const spec = toSpec(draft);
+    expect(spec.obstacles[0]).toEqual(expect.objectContaining({ height_m: 25.5 }));
+    expect(spec.obstacles[0]).not.toHaveProperty("heightOverride");
+    expect(spec.density[0]).toMatchObject({ bearing_deg: 100, pitch_deg: 40, roll_deg: 330 });
+
+    const [blob] = fromSpec(JSON.parse(JSON.stringify(spec))).blobs;
+    expect(toDegrees(blob.bearing)).toBeCloseTo(100);
+    expect(toDegrees(blob.pitch)).toBeCloseTo(40);
+    expect(toDegrees(blob.roll)).toBeCloseTo(-30);
   });
 });
