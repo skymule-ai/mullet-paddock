@@ -3,8 +3,10 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { useMemo, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { gatewayClient } from "../../../api/client";
+import { ROUTES } from "../../../app/routes";
 import { useDroneStore } from "../../../features/drones/droneStore";
 import type { DroneStatus } from "../../../features/drones/droneTypes";
+import { hasStartableMission } from "../../../features/drones/droneUtils";
 import { toLatLon, toLocal, type NorthEast } from "../../../features/missions/geo";
 import { outline } from "../../../features/missions/ergodic/draft";
 import { STEPS, useErgodicDraft, type Step, type Tool } from "../../../features/missions/ergodic/draftStore";
@@ -41,11 +43,17 @@ const STEP_TOOLS: Record<Step, Tool[]> = {
   mission: []
 };
 const STEP_HINTS: Record<Step, string> = {
-  environment: "Drag a rectangle or click polygon points (click the first point or press Enter to close). Drag corners to resize, the orange knob to rotate, an edge midpoint to add a vertex; double-click a vertex to remove it.",
-  obstacles: "Draw rectangles, circles or polygons inside the environment. Select one to type its size, position and height (in the 3D view, or drag the knob on top up or down). Drag the centre to move; double-click it to delete. Map buildings come from the tiles on screen, so keep the environment in view at street zoom: their footprint is fixed, but select one to correct its height.",
-  density: "Click to place a Gaussian on the ground, drag its handles to stretch and turn it, or generate a random mixture. Select one to type every parameter. In the 3D view click a blob's centre dot or outline to select it: drag the N/E/Up arrows to move it, a ring to rotate it around that fixed axis, a white tip to stretch that sigma. Click the empty map or press Escape to deselect. Weights always sum to 1.",
+  environment: "Draw the area the drone may fly in.",
+  obstacles: "Draw obstacles, or select one to type its size and height.",
+  density: "Place Gaussians where the drone should spend its time, or select one to type its parameters.",
   mission: "Name the mission, set its limits, then deploy it to the drone or download it."
 };
+const STEP_HELP: Partial<Record<Step, string>> = {
+  environment: "Drag a rectangle or click polygon points (click the first point or press Enter to close). Drag corners to resize, the orange knob to rotate, an edge midpoint to add a vertex; double-click a vertex to remove it.",
+  obstacles: "Draw rectangles, circles or polygons inside the environment. Select one to type its size, position and height (in the 3D view, or drag the knob on top up or down). Drag the centre to move; double-click it to delete. Map buildings come from the tiles on screen, so keep the environment in view at street zoom: their footprint is fixed, but select one to correct its height.",
+  density: "Click to place a Gaussian on the ground, drag its handles to stretch and turn it, or generate a random mixture. Select one to type every parameter. In the 3D view click a blob's centre dot or outline to select it: drag the N/E/Up arrows to move it, a ring to rotate it around that fixed axis, a white tip to stretch that sigma. Click the empty map or press Escape to deselect. Weights always sum to 1."
+};
+
 interface ErgodicBuilderProps {
   map: MapLibreMap | null;
   /** The target drone, or `null` when building offline. */
@@ -80,6 +88,7 @@ export function ErgodicBuilder({ map, drone, onBack }: ErgodicBuilderProps) {
   const warnings = useMemo(() => draftWarnings(draft, dronePosition), [draft, dronePosition?.[0], dronePosition?.[1]]);
   const framework = drone?.missions?.find((mission) => mission.framework === FRAMEWORK.framework);
   const deployable = drone !== null && frameworkAvailability(FRAMEWORK, drone).available;
+  const startable = hasStartableMission(drone);
 
   const run = async (action: () => Promise<{ ok: boolean; message: string }>) => {
     setBusy(true);
@@ -201,7 +210,13 @@ export function ErgodicBuilder({ map, drone, onBack }: ErgodicBuilderProps) {
             </div>
           )}
           <p className="mission-hint">{STEP_HINTS[step]}</p>
-          {landmarks && !readOnly && <p className="mission-hint">GPS landmarks: {landmarks}. A click or drag next to a drone snaps to its position.</p>}
+          {STEP_HELP[step] && (
+            <details className="mission-more">
+              <summary>How to draw</summary>
+              <p className="mission-hint">{STEP_HELP[step]}</p>
+              {landmarks && !readOnly && <p className="mission-hint">GPS landmarks: {landmarks}. A click or drag next to a drone snaps to its position.</p>}
+            </details>
+          )}
 
           {step === "obstacles" && (
             <>
@@ -227,7 +242,7 @@ export function ErgodicBuilder({ map, drone, onBack }: ErgodicBuilderProps) {
             <>
               <MissionSettings draft={draft} readOnly={readOnly} onEdit={edit} />
               <button
-                className="btn btn-primary btn-command"
+                className={`btn btn-command ${startable ? "" : "btn-primary"}`}
                 type="button"
                 disabled={!deployable || busy || warnings.some((warning) => warning.level === "error")}
                 title={drone ? "Validates the mission on the drone and runs its preflight; Start mission flies it once READY" : "Select a drone to deploy"}
@@ -235,6 +250,11 @@ export function ErgodicBuilder({ map, drone, onBack }: ErgodicBuilderProps) {
               >
                 Deploy
               </button>
+              {drone && startable && (
+                <a className="btn btn-primary btn-command" href={ROUTES.fly} onClick={() => useDroneStore.getState().selectDrone(drone.id)}>
+                  Fly this mission →
+                </a>
+              )}
               {framework && <MissionStatusCard mission={framework} />}
             </>
           )}
@@ -245,13 +265,18 @@ export function ErgodicBuilder({ map, drone, onBack }: ErgodicBuilderProps) {
             </p>
           )}
           {warnings.length > 0 && (
-            <ul className="mission-warnings" aria-label="Mission checks">
-              {warnings.map((warning) => (
-                <li key={warning.message} className={warning.level}>
-                  {warning.message}
-                </li>
-              ))}
-            </ul>
+            <section className="mission-builder-section" aria-label="Mission checks">
+              <span className="eyebrow">
+                Checks <span className="count-chip" data-level={warnings[0].level}>{warnings.length}</span>
+              </span>
+              <ul className="mission-warnings">
+                {warnings.map((warning) => (
+                  <li key={warning.message} className={warning.level}>
+                    {warning.message}
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </div>
       </aside>

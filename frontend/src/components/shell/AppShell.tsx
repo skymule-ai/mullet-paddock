@@ -31,7 +31,7 @@ export function AppShell() {
       <NavRail page={page} logOpen={logOpen} onToggleLog={() => setLogOpen(!logOpen)} gatewayOnline={gatewayOnline} />
       <main className="stage">
         <DroneMap onReady={setMap} />
-        <MapTools map={map} />
+        <MapTools map={map} page={page} />
         {page === "plan" ? <MissionBuilderPage map={map} /> : <FlyPage logOpen={logOpen} />}
       </main>
     </div>

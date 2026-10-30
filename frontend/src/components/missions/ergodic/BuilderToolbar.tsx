@@ -1,4 +1,4 @@
-import { Box, CloudDownload, Download, FolderOpen, Map as MapIcon, Redo2, Trash2, Undo2 } from "lucide-react";
+import { CloudDownload, Download, FolderOpen, Redo2, Trash2, Undo2 } from "lucide-react";
 import type { ChangeEvent } from "react";
 
 import { useErgodicDraft } from "../../../features/missions/ergodic/draftStore";
@@ -12,12 +12,12 @@ interface BuilderToolbarProps {
 }
 
 /**
- * The builder's history, view and file actions.
+ * The builder's history and file actions.
  *
  * @param props.busy - A file or tile operation is running.
  */
 export function BuilderToolbar({ onOpen, onDownload, onDownloadOffline, busy }: BuilderToolbarProps) {
-  const { draft, view, readOnly, past, future, undo, redo, clear, setView } = useErgodicDraft();
+  const { draft, readOnly, past, future, undo, redo, clear } = useErgodicDraft();
 
   return (
     <div className="mission-toolbar" role="toolbar" aria-label="Mission tools">
@@ -29,9 +29,6 @@ export function BuilderToolbar({ onOpen, onDownload, onDownloadOffline, busy }: 
       </IconButton>
       <IconButton label="Erase all" onClick={clear} disabled={readOnly || (!draft.area && draft.blobs.length === 0)}>
         <Trash2 size={15} />
-      </IconButton>
-      <IconButton label={view === "3d" ? "2D view" : "3D view"} onClick={() => setView(view === "3d" ? "2d" : "3d")} pressed={view === "3d"}>
-        {view === "3d" ? <MapIcon size={15} /> : <Box size={15} />}
       </IconButton>
       <label className="icon-button" title="Open a mission file" aria-label="Open a mission file">
         <FolderOpen size={15} />

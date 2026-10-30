@@ -6,6 +6,7 @@ import { MissionBuilderPage } from "../components/missions/MissionBuilderPage";
 import { NumberField } from "../components/ui/NumberField";
 import { droneNear } from "../components/missions/ergodic/useMapEditor";
 import { useDroneStore } from "../features/drones/droneStore";
+import { useBuilderStore } from "../features/missions/builderStore";
 import { newDraft } from "../features/missions/ergodic/draft";
 import { useErgodicDraft } from "../features/missions/ergodic/draftStore";
 import { baseStatus, readyMission } from "./fixtures";
@@ -31,10 +32,13 @@ vi.mock("maplibre-gl", () => ({
 
 const frameworkButton = () => screen.getByRole("button", { name: /MPPI Ergodic Controller/ }) as HTMLButtonElement;
 
+const closeBuilder = () => useBuilderStore.setState({ framework: null, droneId: undefined });
+
 describe("MissionBuilderPage", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: { "Content-Type": "application/json" } })));
     useErgodicDraft.getState().reset(newDraft([0, 0]));
+    closeBuilder();
   });
 
   afterEach(() => {
@@ -84,6 +88,33 @@ describe("MissionBuilderPage", () => {
     expect((screen.getByRole("button", { name: "Deploy" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Back to frameworks" }));
     expect(frameworkButton()).toBeTruthy();
+  });
+
+  it("reopens where it was after going to Fly and back", () => {
+    useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0" });
+    const first = render(<MissionBuilderPage map={null} />);
+    fireEvent.click(frameworkButton());
+    first.unmount();
+
+    render(<MissionBuilderPage map={null} />);
+    expect(screen.getByRole("toolbar", { name: "Mission tools" })).toBeTruthy();
+  });
+
+  it("offers to fly a READY mission, selecting its drone, and not before", () => {
+    useDroneStore.setState({ drones: { uav_0: baseStatus, uav_1: { ...baseStatus, id: "uav_1", missions: [{ ...readyMission, state: "IDLE" }] } }, selectedDroneId: "uav_1" });
+    render(<MissionBuilderPage map={null} />);
+    fireEvent.click(frameworkButton());
+    fireEvent.click(screen.getByRole("button", { name: /Mission$/ }));
+    expect(screen.queryByRole("link", { name: /Fly this mission/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to frameworks" }));
+    fireEvent.click(screen.getByRole("button", { name: /uav_0/ }));
+    fireEvent.click(frameworkButton());
+    fireEvent.click(screen.getByRole("button", { name: /Mission$/ }));
+    const fly = screen.getByRole("link", { name: /Fly this mission/ });
+    expect(fly.getAttribute("href")).toBe("#/");
+    fireEvent.click(fly);
+    expect(useDroneStore.getState().selectedDroneId).toBe("uav_0");
   });
 
   it("types into every kind of field, one undo step per commit", () => {
@@ -175,6 +206,7 @@ describe("the item inspector", () => {
 
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: { "Content-Type": "application/json" } })));
+    closeBuilder();
     useErgodicDraft.getState().reset({
       ...newDraft([0, 0]),
       area: { kind: "rect", center: [0, 0], width: 40, length: 40, rotation: 0 },

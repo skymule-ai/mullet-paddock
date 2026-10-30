@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pageFromHash, ROUTES } from "../app/routes";
 import { AppShell } from "../components/shell/AppShell";
 import { useDroneStore } from "../features/drones/droneStore";
+import { useBuilderStore } from "../features/missions/builderStore";
 
 // jsdom has no WebGL: the map never loads, so the shell runs without one.
 vi.mock("maplibre-gl", () => ({
@@ -65,6 +66,7 @@ describe("AppShell", () => {
     cleanup();
     vi.unstubAllGlobals();
     useDroneStore.setState({ drones: {}, selectedDroneId: null, websocketConnected: false });
+    useBuilderStore.setState({ framework: null, droneId: undefined });
   });
 
   it("keeps one map across pages and swaps only the cards", () => {
@@ -103,6 +105,20 @@ describe("AppShell", () => {
     expect(screen.getByLabelText("Gateway offline")).toBeTruthy();
     act(() => useDroneStore.setState({ websocketConnected: true }));
     expect(screen.getByLabelText("Live link online")).toBeTruthy();
+  });
+
+  it("offers the 3D view only while a builder is open", () => {
+    renderShell();
+    expect(screen.queryByRole("button", { name: "3D view" })).toBeNull();
+
+    goTo(ROUTES.plan);
+    expect(screen.queryByRole("button", { name: "3D view" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Offline/ }));
+    fireEvent.click(screen.getByRole("button", { name: /MPPI Ergodic Controller/ }));
+    expect(screen.getByRole("button", { name: "3D view" })).toBeTruthy();
+
+    goTo(ROUTES.fly);
+    expect(screen.queryByRole("button", { name: "3D view" })).toBeNull();
   });
 
   it("shows the Skymule logo", () => {

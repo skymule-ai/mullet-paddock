@@ -1,4 +1,5 @@
-import type { ActionAvailability, ActiveAction, DroneStatus } from "./droneTypes";
+import type { ActionAvailability, ActiveAction, DroneCommand, DroneStatus } from "./droneTypes";
+import { hasStartableMission } from "./droneUtils";
 
 // Mirrors the DroneState enum in mullet-core (include/mullet_core/flight/types.hpp). The labels
 // are produced by stateName() in mullet-core/src/flight/labels.cpp and arrive on
@@ -20,6 +21,8 @@ export interface PossibleNextItem {
   kind: "command" | "automatic" | "blocked" | "warning";
   label: string;
   detail: string;
+  /** Planning a mission is what would unblock this. */
+  needsPlan?: boolean;
 }
 
 export const DRONE_STATE_NODES: DroneStateNode[] = [
@@ -48,6 +51,34 @@ export function getStateNode(state: string | null | undefined): DroneStateNode |
 
 function option(available: boolean, label: string, detail: string): PossibleNextItem {
   return available ? { kind: "command", label, detail } : { kind: "blocked", label: `${label} blocked`, detail };
+}
+
+/**
+ * The command that moves a normal flight forward from this state, to draw the eye to it. Nothing is
+ * recommended while the drone is busy, and Land stays a deliberate choice.
+ *
+ * @param status - The selected drone.
+ * @param availability - What it accepts now.
+ * @returns The command, or `null` when none stands out.
+ */
+export function recommendedCommand(status: DroneStatus | null, availability: ActionAvailability): DroneCommand | null {
+  const state = status?.state;
+  if (!isKnownDroneState(state)) return null;
+  switch (state) {
+    case "IDLE":
+      return availability.canTakeoff ? "takeoff" : null;
+    case "HOLD":
+      return availability.canStartMission ? "start_mission" : null;
+    case "TRANSITION":
+    case "MISSION":
+      return null;
+  }
+}
+
+function startMissionOption(status: DroneStatus, availability: ActionAvailability): PossibleNextItem {
+  if (availability.canStartMission) return option(true, "Start mission", "Follows the mission's command stream.");
+  if (hasStartableMission(status)) return option(false, "Start mission", "The drone is not accepting a mission right now.");
+  return { ...option(false, "Start mission", "No mission READY: deploy one in Plan."), needsPlan: true };
 }
 
 export function getPossibleNextItems(status: DroneStatus | null, availability: ActionAvailability): PossibleNextItem[] {
@@ -85,7 +116,7 @@ export function getPossibleNextItems(status: DroneStatus | null, availability: A
     }
     case "HOLD":
       return [
-        option(availability.canStartMission, "Start mission", "Follows the mission's command stream."),
+        startMissionOption(status, availability),
         option(availability.canReturnHome, "Return home", "Flies back above the takeoff point, then holds."),
         land
       ];
