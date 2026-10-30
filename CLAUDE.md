@@ -42,9 +42,11 @@ outside this webapp.
   gaps through to it (`pointer-events`). `features/drones/useGatewayLink.ts` feeds the store.
 - `frontend/src/components/ui/` — shared primitives: `Card`, `IconButton`, `NumberField`.
 - `frontend/src/components/fly/` — the operator page. `FlyPage.tsx` composes the cards and sends
-  commands; `StateStrip.tsx` renders the state strip; `CommandPanel.tsx` dispatches the five commands
-  (takeoff, start mission, hold, return home, land) and the Record toggle, stuck to the bottom of
-  its column so Land is always reachable; `PressHoldButton.tsx` guards Disconnect.
+  commands; `StateStrip.tsx` renders the state strip; `MissionCard.tsx` shows what the drone holds;
+  `CommandPanel.tsx` dispatches the five commands (takeoff, start mission, hold, return home, land)
+  and the Record toggle. It sticks to the bottom of its column so Land is always reachable, writes
+  reasons above the buttons so they never move a button, and takes both those reasons and the
+  highlighted next command from `stateMachine.ts`. `PressHoldButton.tsx` guards Disconnect.
 - `frontend/src/components/map/DroneMap.tsx` — the MapLibre fleet map. It subscribes to the
   zustand store imperatively and redraws markers and trails in one `requestAnimationFrame`, so telemetry never re-renders React. maplibre-gl 6
   locates its web worker from its own bundle URL, which Vite's bundling breaks: `main.tsx`
@@ -65,7 +67,8 @@ outside this webapp.
   `READY` or `PAUSED`, and `getActionAvailability` mirrors that gate.
 - `frontend/src/features/missions/` — the builder's logic, all pure and unit-tested:
   `frameworks.ts` (registry and availability), `geo.ts` (PX4 map projection), `mapStyle.ts`
-  (the shared basemap), `mapTheme.ts` (every colour the map draws), and `ergodic/` (`draft.ts`
+  (the shared basemap), `mapTheme.ts` (every colour the map draws), `builderStore.ts` (the open builder, which
+  survives switching page), and `ergodic/` (`draft.ts`
   shapes and edits, `draftStore.ts` undo
   history, `gmm.ts` density and the safety margin, `ellipsoid.ts` the 3D blob frame, `spec.ts` the `ergodic/3` document and
   warnings). `gmm.ts` mirrors `inflation_radius`, the grid resolutions and `MAX_GRID_CELLS` of

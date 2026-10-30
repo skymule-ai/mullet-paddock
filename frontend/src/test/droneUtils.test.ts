@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { LocalizationStatus } from "../features/drones/droneTypes";
 import {
   buildWebSocketUrl,
+  compactTimestamp,
   formatDms,
   formatHeartbeatAge,
   formatUtcTime,
@@ -145,5 +146,10 @@ describe("drone utilities", () => {
 
   it("formats a time of day in UTC", () => {
     expect(formatUtcTime(new Date("2026-10-30T17:31:26.900Z"))).toBe("17:31:26Z");
+  });
+
+  it("times events in UTC like the status strip, and passes through what it cannot read", () => {
+    expect(compactTimestamp("2026-10-30T17:31:26.900Z")).toBe("17:31:26Z");
+    expect(compactTimestamp("not a time")).toBe("not a time");
   });
 });

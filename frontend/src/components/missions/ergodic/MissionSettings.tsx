@@ -47,17 +47,22 @@ export function MissionSettings({ draft, readOnly, onEdit }: MissionSettingsProp
         </label>
         <NumberField label="Duration (s)" value={draft.settings.durationS} min={1} onChange={(durationS) => settings({ durationS })} />
         <NumberField label="Ceiling (m above takeoff)" value={draft.settings.maxAltitudeM} min={0.5} onChange={(maxAltitudeM) => settings({ maxAltitudeM })} />
-        {(Object.keys(VEHICLE_LABELS) as (keyof VehicleLimits)[]).map((key) => (
-          <NumberField
-            key={key}
-            label={VEHICLE_LABELS[key]}
-            value={draft.settings.vehicle[key]}
-            min={0}
-            step={0.05}
-            onChange={(value) => settings({ vehicle: { ...draft.settings.vehicle, [key]: value } })}
-          />
-        ))}
       </fieldset>
+      <details className="mission-more">
+        <summary>Vehicle limits</summary>
+        <fieldset className="mission-form" disabled={readOnly}>
+          {(Object.keys(VEHICLE_LABELS) as (keyof VehicleLimits)[]).map((key) => (
+            <NumberField
+              key={key}
+              label={VEHICLE_LABELS[key]}
+              value={draft.settings.vehicle[key]}
+              min={0}
+              step={0.05}
+              onChange={(value) => settings({ vehicle: { ...draft.settings.vehicle, [key]: value } })}
+            />
+          ))}
+        </fieldset>
+      </details>
       <p className="mission-hint">
         Safety margin {inflationRadius(draft.settings.vehicle, draft.settings.commandMode).toFixed(2)} m around every obstacle and boundary.
       </p>

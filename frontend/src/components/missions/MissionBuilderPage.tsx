@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 
 import { useDroneStore } from "../../features/drones/droneStore";
 import type { DroneStatus, StoredMission } from "../../features/drones/droneTypes";
+import { useBuilderStore } from "../../features/missions/builderStore";
 import { startNewDraft, useErgodicDraft } from "../../features/missions/ergodic/draftStore";
 import { fromSpec } from "../../features/missions/ergodic/spec";
 import type { FrameworkEntry } from "../../features/missions/frameworks";
@@ -32,11 +33,11 @@ function anchorFor(drone: DroneStatus | null, map: MapLibreMap | null): LatLon {
 export function MissionBuilderPage({ map }: { map: MapLibreMap | null }) {
   const drones = useDroneStore((state) => state.drones);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
-  const [droneId, setDroneId] = useState<string | null>(selectedDroneId);
-  const [framework, setFramework] = useState<FrameworkEntry | null>(null);
+  const { framework, droneId, setFramework, setDroneId } = useBuilderStore();
   const [error, setError] = useState<string | null>(null);
   const droneList = useMemo(() => Object.values(drones).sort((a, b) => a.id.localeCompare(b.id)), [drones]);
-  const drone = droneId ? drones[droneId] ?? null : null;
+  const targetId = droneId === undefined ? selectedDroneId : droneId;
+  const drone = targetId ? drones[targetId] ?? null : null;
 
   const openFramework = (entry: FrameworkEntry) => {
     const { draft } = useErgodicDraft.getState();
