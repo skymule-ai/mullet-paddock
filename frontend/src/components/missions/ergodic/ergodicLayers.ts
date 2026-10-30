@@ -13,10 +13,12 @@ import {
   blobColor,
   blobHandles,
   outline,
+  sameItem,
   shapeHandles,
   type Blob,
   type Draft,
-  type Handle
+  type Handle,
+  type ItemRef
 } from "../../../features/missions/ergodic/draft";
 import type { Step, Tool, View } from "../../../features/missions/ergodic/draftStore";
 import { densityGrid, overflyable } from "../../../features/missions/ergodic/gmm";
@@ -39,12 +41,14 @@ export interface MissionView {
   readOnly: boolean;
   /** Polygon vertices placed so far by the polygon tool, and the pointer. */
   sketch: NorthEast[] | null;
+  selected: ItemRef | null;
 }
 
 /** Which draft item a handle edits. */
 export type HandleTarget = { layer: "area" } | { layer: "obstacle"; index: number } | { layer: "blob"; index: number };
 
 const byRole = (role: string) => ["==", ["get", "role"], role] as ["==", ["get", string], string];
+const isSelected = ["boolean", ["get", "selected"], false] as ["boolean", ["get", string], boolean];
 
 /**
  * Adds the mission sources and layers to a loaded map; safe to call again.
@@ -64,21 +68,21 @@ export function addMissionLayers(map: MapLibreMap): void {
   map.addLayer({ id: "mission-heatmap", type: "raster", source: HEATMAP_SOURCE, paint: { "raster-fade-duration": 0, "raster-resampling": "linear" } });
   map.addLayer({ id: "mission-obstacle-fill", type: "fill", source, filter: byRole("obstacle-fill"), paint: { "fill-color": OBSTACLE_COLOR, "fill-opacity": 0.18 } });
   map.addLayer({ id: "mission-area-line", type: "line", source, filter: byRole("area-line"), paint: { "line-color": AREA_COLOR, "line-width": 3 } });
-  map.addLayer({ id: "mission-obstacle-line", type: "line", source, filter: byRole("obstacle-line"), paint: { "line-color": OBSTACLE_COLOR, "line-width": 3 } });
+  map.addLayer({ id: "mission-obstacle-line", type: "line", source, filter: byRole("obstacle-line"), paint: { "line-color": ["case", isSelected, MISSION.selected, OBSTACLE_COLOR], "line-width": ["case", isSelected, 5, 3] } });
   // The 1-sigma ring and both axes solid, the 2-sigma ring dashed, so size and orientation read at a glance.
   map.addLayer({
     id: "mission-blob-line",
     type: "line",
     source,
     filter: ["all", byRole("blob-line"), ["!=", ["get", "sigma"], 2]],
-    paint: { "line-color": ["get", "color"], "line-width": 2 }
+    paint: { "line-color": ["get", "color"], "line-width": ["case", isSelected, 4, 2] }
   });
   map.addLayer({
     id: "mission-blob-outer",
     type: "line",
     source,
     filter: ["all", byRole("blob-line"), ["==", ["get", "sigma"], 2]],
-    paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-dasharray": [2, 1.5] }
+    paint: { "line-color": ["get", "color"], "line-width": ["case", isSelected, 2.4, 1.2], "line-dasharray": [2, 1.5] }
   });
   map.addLayer({
     id: "mission-extrusion",
@@ -252,26 +256,28 @@ export function renderMission(map: MapLibreMap, draft: Draft, ui: MissionView): 
   if (fills.obstacles) features.push(feature("obstacle-fill", fills.obstacles));
   if (draft.area) features.push(feature("area-line", { type: "LineString", coordinates: ringLngLat(outline(draft.area), anchor) }));
 
-  draft.obstacles.forEach((obstacle) => {
+  draft.obstacles.forEach((obstacle, index) => {
     const ring = ringLngLat(outline(obstacle), anchor);
-    features.push(feature("obstacle-line", { type: "LineString", coordinates: ring }));
+    const selected = sameItem(ui.selected, { layer: "obstacle", index });
+    features.push(feature("obstacle-line", { type: "LineString", coordinates: ring }, { selected }));
     if (threeD) {
-      const color = overflyable(obstacle, draft) ? OVERFLYABLE_COLOR : OBSTACLE_COLOR;
+      const color = selected ? MISSION.selected : overflyable(obstacle, draft) ? OVERFLYABLE_COLOR : OBSTACLE_COLOR;
       features.push(feature("extrusion", { type: "Polygon", coordinates: [ring] }, { base: 0, top: obstacle.height, color }));
     }
   });
   draft.blobs.forEach((blob, index) => {
     const color = blobColor(index);
+    const selected = sameItem(ui.selected, { layer: "blob", index });
     // Ground rings stay in 2D; in 3D the SVG overlay draws the ellipsoid at altitude.
     if (!threeD) {
       for (const sigma of [1, 2]) {
-        features.push(feature("blob-line", { type: "LineString", coordinates: ringLngLat(ellipse(blob, sigma), anchor) }, { sigma, color }));
+        features.push(feature("blob-line", { type: "LineString", coordinates: ringLngLat(ellipse(blob, sigma), anchor) }, { sigma, color, selected }));
       }
       const [cos, sin] = [Math.cos(blob.bearing), Math.sin(blob.bearing)];
       for (const [along, across] of [[2 * blob.sigmaMajor, 0], [0, 2 * blob.sigmaMinor]]) {
         const offset: NorthEast = [along * cos - across * sin, along * sin + across * cos];
         const ends = [-1, 1].map((sign) => toLngLat([blob.mean[0] + sign * offset[0], blob.mean[1] + sign * offset[1]], anchor));
-        features.push(feature("blob-line", { type: "LineString", coordinates: ends }, { sigma: 0, color }));
+        features.push(feature("blob-line", { type: "LineString", coordinates: ends }, { sigma: 0, color, selected }));
       }
     }
   });

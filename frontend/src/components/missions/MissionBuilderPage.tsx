@@ -60,27 +60,25 @@ export function MissionBuilderPage({ map }: { map: MapLibreMap | null }) {
 
   return (
     <div className="mission-builder">
-      <aside className="card mission-builder-panel" aria-label="Mission builder">
-        {framework?.framework === "ergodic" ? (
-          <ErgodicBuilder map={map} drone={drone} onBack={() => setFramework(null)} />
-        ) : (
-          <>
-            <h2 className="card-title">Mission Builder</h2>
-            <DroneFrameworkPanel
-              drones={droneList}
-              drone={drone}
-              onSelectDrone={setDroneId}
-              onOpenFramework={openFramework}
-              onOpenStored={openStored}
-            />
-            {error && (
-              <p className="mission-result fail" role="status">
-                {error}
-              </p>
-            )}
-          </>
-        )}
-      </aside>
+      {framework?.framework === "ergodic" ? (
+        <ErgodicBuilder map={map} drone={drone} onBack={() => setFramework(null)} />
+      ) : (
+        <aside className="card mission-builder-panel" aria-label="Mission builder">
+          <h2 className="card-title">Mission Builder</h2>
+          <DroneFrameworkPanel
+            drones={droneList}
+            drone={drone}
+            onSelectDrone={setDroneId}
+            onOpenFramework={openFramework}
+            onOpenStored={openStored}
+          />
+          {error && (
+            <p className="mission-result fail" role="status">
+              {error}
+            </p>
+          )}
+        </aside>
+      )}
     </div>
   );
 }

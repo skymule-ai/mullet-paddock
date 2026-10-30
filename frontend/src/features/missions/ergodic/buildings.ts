@@ -5,7 +5,7 @@
 import polygonClipping, { type MultiPolygon, type Polygon as ClipPolygon } from "polygon-clipping";
 
 import { toLocal, type LngLat, type NorthEast } from "../geo";
-import { outline, type Draft, type Obstacle } from "./draft";
+import { centerOf, distance, outline, type Draft, type Obstacle } from "./draft";
 
 /** Buildings without a usable height still block a low flight. */
 export const MIN_BUILDING_HEIGHT_M = 3;
@@ -19,6 +19,11 @@ export interface BuildingFootprint {
   /** Polygons, each a list of `[lon, lat]` rings with the outer ring first. */
   polygons: LngLat[][][];
 }
+
+// ponytail: tile fragments carry no reliable ids, so a corrected building is recognised by its centre
+// staying within this distance. A view that loads only part of it moves the centre and loses the
+// correction; raise this, or key on a stable id, if operators report that.
+const OVERRIDE_MATCH_M = 1;
 
 const toClip = (ring: NorthEast[]): ClipPolygon => [ring.map(([north, east]) => [east, north] as [number, number])];
 
@@ -71,7 +76,8 @@ export function buildingObstacles(footprints: BuildingFootprint[], draft: Draft)
 }
 
 /**
- * Replaces the map-imported obstacles with the buildings touching the current area.
+ * Replaces the map-imported obstacles with the buildings touching the current area, keeping the
+ * heights the operator corrected.
  *
  * @param draft - The mission.
  * @param footprints - Building fragments read from the map.
@@ -79,7 +85,12 @@ export function buildingObstacles(footprints: BuildingFootprint[], draft: Draft)
  */
 export function withMapBuildings(draft: Draft, footprints: BuildingFootprint[]): Draft {
   const drawn = draft.obstacles.filter((obstacle) => !obstacle.fromMap);
-  return { ...draft, obstacles: [...drawn, ...buildingObstacles(footprints, draft)] };
+  const corrected = draft.obstacles.filter((obstacle) => obstacle.fromMap && obstacle.heightOverride);
+  const buildings = buildingObstacles(footprints, draft).map((building) => {
+    const match = corrected.find((obstacle) => distance(centerOf(obstacle), centerOf(building)) <= OVERRIDE_MATCH_M);
+    return match ? { ...building, height: match.height, heightOverride: true } : building;
+  });
+  return { ...draft, obstacles: [...drawn, ...buildings] };
 }
 
 /**

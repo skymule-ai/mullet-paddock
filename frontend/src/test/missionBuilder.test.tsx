@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MissionBuilderPage } from "../components/missions/MissionBuilderPage";
@@ -103,12 +104,14 @@ describe("MissionBuilderPage", () => {
     const draft = () => useErgodicDraft.getState().draft;
 
     fireEvent.click(screen.getByRole("button", { name: /Obstacles$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /1\. circle/ }));
     enter("Height (m)", "2.5");
     expect(draft().obstacles[0].height).toBe(2.5);
 
     fireEvent.click(screen.getByRole("button", { name: /Density$/ }));
-    enter("Alt (m)", "6.5");
-    enter("σ vert (m)", "0.5");
+    fireEvent.click(screen.getByRole("button", { name: /Gaussian 1/ }));
+    enter("Altitude (m)", "6.5");
+    enter("σ vertical (m)", "0.5");
     expect(draft().blobs[0]).toMatchObject({ altitude: 6.5, sigmaVertical: 0.5 });
     enter("Gaussians", "7");
     expect((screen.getByLabelText("Gaussians") as HTMLInputElement).value).toBe("7");
@@ -125,7 +128,7 @@ describe("MissionBuilderPage", () => {
     expect(draft().settings.durationS).toBe(120);
   });
 
-  it("treats map buildings as read-only obstacles", () => {
+  it("keeps map buildings undeletable, with a fixed footprint and a correctable height", () => {
     useErgodicDraft.getState().reset({
       ...newDraft([0, 0]),
       area: { kind: "rect", center: [0, 0], width: 40, length: 40, rotation: 0 },
@@ -143,11 +146,192 @@ describe("MissionBuilderPage", () => {
     expect(items[0].textContent).toMatch(/1\. building/);
     expect(items[1].textContent).toMatch(/2\. circle/);
 
-    const heights = screen.getAllByLabelText("Height (m)") as HTMLInputElement[];
-    expect(heights[0].disabled).toBe(true);
-    expect(heights[1].disabled).toBe(false);
     expect(screen.queryByRole("button", { name: "Delete obstacle 1" })).toBeNull();
     expect(screen.getByRole("button", { name: "Delete obstacle 2" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /1\. building/ }));
+    expect(screen.queryByLabelText("North (m)")).toBeNull();
+    const height = screen.getByLabelText("Height (m)") as HTMLInputElement;
+    fireEvent.change(height, { target: { value: "20" } });
+    fireEvent.blur(height);
+    expect(useErgodicDraft.getState().draft.obstacles[0]).toMatchObject({ height: 20, heightOverride: true, fromMap: true });
+    expect(screen.getByRole("button", { name: /1\. building/ }).textContent).toContain("20.0 m (corrected)");
+  });
+});
+
+describe("the item inspector", () => {
+  const blob = { mean: [5, 5] as [number, number], altitude: 3, sigmaMajor: 3, sigmaMinor: 1.5, sigmaVertical: 1, bearing: 0, pitch: 0, roll: 0, weight: 0.5 };
+  const draft = () => useErgodicDraft.getState().draft;
+  const enter = (label: string, text: string) => {
+    const input = screen.getByLabelText(label);
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.blur(input);
+  };
+  const openStep = (step: RegExp) => {
+    render(<MissionBuilderPage map={null} />);
+    fireEvent.click(frameworkButton());
+    fireEvent.click(screen.getByRole("button", { name: step }));
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: { "Content-Type": "application/json" } })));
+    useErgodicDraft.getState().reset({
+      ...newDraft([0, 0]),
+      area: { kind: "rect", center: [0, 0], width: 40, length: 40, rotation: 0 },
+      obstacles: [
+        { kind: "rect", center: [1, 2], width: 4, length: 6, rotation: 0, height: 5 },
+        { kind: "circle", center: [-10, -10], radius: 2, height: 4 },
+        { kind: "polygon", points: [[0, 0], [4, 0], [4, 4]], height: 3 }
+      ],
+      blobs: [blob, { ...blob, mean: [-5, -5] }]
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("types every parameter of a Gaussian, angles in degrees", () => {
+    openStep(/Density$/);
+    fireEvent.click(screen.getByRole("button", { name: /Gaussian 1/ }));
+
+    enter("North (m)", "7.5");
+    enter("East (m)", "-3");
+    enter("Altitude (m)", "6");
+    enter("σ major (m)", "9");
+    enter("σ minor (m)", "2.5");
+    enter("σ vertical (m)", "1.5");
+    enter("Bearing (°)", "450");
+    enter("Pitch (°)", "30");
+    enter("Roll (°)", "-45");
+    enter("Weight", "0.75");
+
+    const edited = draft().blobs[0];
+    expect(edited).toMatchObject({ mean: [7.5, -3], altitude: 6, sigmaMajor: 9, sigmaMinor: 2.5, sigmaVertical: 1.5, weight: 0.75 });
+    expect(edited.bearing).toBeCloseTo(Math.PI / 2);
+    expect(edited.pitch).toBeCloseTo(Math.PI / 6);
+    expect(edited.roll).toBeCloseTo(-Math.PI / 4);
+    // The rest of the mixture takes up what the weight left.
+    expect(draft().blobs[1].weight).toBeCloseTo(0.25);
+  });
+
+  it("clamps pitch and altitude to what the drone accepts", () => {
+    openStep(/Density$/);
+    fireEvent.click(screen.getByRole("button", { name: /Gaussian 1/ }));
+
+    enter("Pitch (°)", "120");
+    expect(draft().blobs[0].pitch).toBeCloseTo(Math.PI / 2);
+    enter("Altitude (m)", "500");
+    expect(draft().blobs[0].altitude).toBe(draft().settings.maxAltitudeM);
+  });
+
+  it("says what a planar mission does with the 3D fields, and hides that in 3D", () => {
+    openStep(/Density$/);
+    fireEvent.click(screen.getByRole("button", { name: /Gaussian 1/ }));
+    expect(screen.getByText(/Planar mode ignores altitude/)).toBeTruthy();
+
+    act(() => useErgodicDraft.getState().edit({ ...draft(), settings: { ...draft().settings, commandMode: "trajectory_3d" } }));
+    expect(screen.queryByText(/Planar mode ignores altitude/)).toBeNull();
+  });
+
+  it("types a rectangle's position, size and rotation", () => {
+    openStep(/Obstacles$/);
+    fireEvent.click(screen.getByRole("button", { name: /1\. rect/ }));
+
+    enter("North (m)", "3");
+    enter("East (m)", "4");
+    enter("Length (m)", "8");
+    enter("Width (m)", "5");
+    enter("Rotation (°)", "90");
+    enter("Height (m)", "7");
+
+    const edited = draft().obstacles[0];
+    expect(edited).toMatchObject({ kind: "rect", center: [3, 4], length: 8, width: 5, height: 7 });
+    expect(edited.kind === "rect" && edited.rotation).toBeCloseTo(Math.PI / 2);
+  });
+
+  it("types a circle's radius", () => {
+    openStep(/Obstacles$/);
+    fireEvent.click(screen.getByRole("button", { name: /2\. circle/ }));
+
+    enter("Radius (m)", "3.5");
+    expect(draft().obstacles[1]).toMatchObject({ kind: "circle", radius: 3.5, height: 4 });
+  });
+
+  it("moves a polygon by its centre, or one vertex at a time, keeping its height", () => {
+    openStep(/Obstacles$/);
+    fireEvent.click(screen.getByRole("button", { name: /3\. polygon/ }));
+
+    enter("Vertex 2 N (m)", "6");
+    expect(draft().obstacles[2]).toMatchObject({ points: [[0, 0], [6, 0], [4, 4]], height: 3 });
+
+    enter("North (m)", "10");
+    const moved = draft().obstacles[2];
+    expect(moved.kind === "polygon" && moved.points[0][0]).toBeCloseTo(10 - 10 / 3);
+    expect(moved.height).toBe(3);
+  });
+
+  it("highlights the row of an item selected on the map, and closes", () => {
+    openStep(/Density$/);
+    expect(screen.queryByRole("region", { name: "Inspector" })).toBeNull();
+
+    act(() => useErgodicDraft.getState().select({ layer: "blob", index: 1 }));
+    expect(screen.getByRole("button", { name: /Gaussian 2/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /Gaussian 1/ }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("region", { name: "Inspector" }).textContent).toContain("Gaussian 2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close inspector" }));
+    expect(useErgodicDraft.getState().selected).toBeNull();
+    expect(screen.queryByRole("region", { name: "Inspector" })).toBeNull();
+  });
+
+  it("shows a stored mission's parameters but does not let them change", () => {
+    useErgodicDraft.getState().reset(draft(), true);
+    openStep(/Density$/);
+    fireEvent.click(screen.getByRole("button", { name: /Gaussian 1/ }));
+
+    // Disabled through its fieldset, which the input's own property does not reflect.
+    expect(screen.getByLabelText("Bearing (°)").matches(":disabled")).toBe(true);
+  });
+});
+
+describe("the selection", () => {
+  const blob = { mean: [5, 5] as [number, number], altitude: 3, sigmaMajor: 3, sigmaMinor: 1.5, sigmaVertical: 1, bearing: 0, pitch: 0, roll: 0, weight: 0.5 };
+  const store = () => useErgodicDraft.getState();
+
+  beforeEach(() => {
+    store().reset({ ...newDraft([0, 0]), blobs: [blob, { ...blob, mean: [-5, -5] }] });
+    store().select({ layer: "blob", index: 1 });
+  });
+
+  it("survives an edit that keeps the list, and an undo of it", () => {
+    store().edit({ ...store().draft, blobs: store().draft.blobs.map((other) => ({ ...other, altitude: 4 })) });
+    expect(store().selected).toEqual({ layer: "blob", index: 1 });
+    store().undo();
+    expect(store().selected).toEqual({ layer: "blob", index: 1 });
+  });
+
+  it("clears when an item goes or comes back, since positions shift", () => {
+    store().edit({ ...store().draft, blobs: store().draft.blobs.slice(1) });
+    expect(store().selected).toBeNull();
+
+    store().select({ layer: "blob", index: 0 });
+    store().undo();
+    expect(store().selected).toBeNull();
+  });
+
+  it("clears on a step change, a drawing tool and a new mission", () => {
+    store().setStep("obstacles");
+    expect(store().selected).toBeNull();
+
+    store().select({ layer: "blob", index: 0 });
+    store().setTool("blob");
+    expect(store().selected).toBeNull();
+
+    store().select({ layer: "blob", index: 0 });
+    store().reset(newDraft([0, 0]));
+    expect(store().selected).toBeNull();
   });
 });
 
@@ -236,6 +420,23 @@ describe("NumberField", () => {
     type(input, "1.0");
     fireEvent.blur(input);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("shows the committed number, not how it was typed", () => {
+    function Controlled() {
+      const [value, setValue] = useState(1);
+      return <NumberField label="Field" value={value} onChange={setValue} />;
+    }
+    render(<Controlled />);
+    const input = screen.getByLabelText("Field") as HTMLInputElement;
+
+    type(input, "040");
+    fireEvent.blur(input);
+    expect(input.value).toBe("40");
+
+    type(input, "40.0");
+    fireEvent.blur(input);
+    expect(input.value).toBe("40");
   });
 
   it("follows the value when it changes from outside, as a map drag does", () => {
