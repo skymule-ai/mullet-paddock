@@ -72,7 +72,8 @@ outside this webapp.
   shapes and edits, `draftStore.ts` undo
   history, `gmm.ts` density and the safety margin, `ellipsoid.ts` the 3D blob frame, `spec.ts` the `ergodic/3` document and
   warnings). `gmm.ts` mirrors `inflation_radius`, the grid resolutions and `MAX_GRID_CELLS` of
-  the ergodic framework's `deploy/`; change them together.
+  the ergodic framework's `deploy/`, and `footprint()` in `ellipsoid.ts` the horizontal marginal
+  `compile_mission` flies; change them together.
 - `gateway/mullet_control_gateway/routes/tiles.py` — the map tile disk cache and offline
   prefetch (AWS Terrain Tiles, OpenFreeMap). Satellite imagery is never proxied.
 - Pages are picked by the URL hash (`frontend/src/app/routes.ts`); there is no router.
