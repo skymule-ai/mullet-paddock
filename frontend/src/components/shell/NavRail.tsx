@@ -9,6 +9,16 @@ const NAV: { page: Page; label: string; icon: ReactNode }[] = [
   { page: "plan", label: "Plan", icon: <Route size={18} /> }
 ];
 
+function StatusDot({ name, label, on }: { name: string; label: string; on: boolean }) {
+  const state = `${label} ${on ? "online" : "offline"}`;
+  return (
+    <span className="status-item" title={state} aria-label={state}>
+      {name}
+      <span className="status-dot" data-on={on} />
+    </span>
+  );
+}
+
 interface NavRailProps {
   page: Page;
   logOpen: boolean;
@@ -17,11 +27,11 @@ interface NavRailProps {
 }
 
 /**
- * The left rail: logo, the two pages, the event log toggle and the overall link state.
+ * The left rail: logo, the two pages, the event log toggle, and whether the gateway and its live
+ * link are up.
  */
 export function NavRail({ page, logOpen, onToggleLog, gatewayOnline }: NavRailProps) {
   const websocketConnected = useDroneStore((state) => state.websocketConnected);
-  const linked = gatewayOnline && websocketConnected;
 
   return (
     <nav className="nav-rail" aria-label="Main">
@@ -42,7 +52,10 @@ export function NavRail({ page, logOpen, onToggleLog, gatewayOnline }: NavRailPr
       >
         <ScrollText size={18} />
       </button>
-      <span className="status-dot nav-link" data-on={linked} title={linked ? "Linked to the fleet" : "Not linked to the fleet"} />
+      <div className="nav-status">
+        <StatusDot name="GW" label="Gateway" on={gatewayOnline} />
+        <StatusDot name="LINK" label="Live link" on={websocketConnected} />
+      </div>
     </nav>
   );
 }

@@ -15,7 +15,6 @@ interface DroneStoreState {
   gateway: GatewayHealth | null;
   selectedDroneId: string | null;
   websocketConnected: boolean;
-  lastUpdateAt: string | null;
   setInitialDrones: (drones: DroneStatus[]) => void;
   selectDrone: (id: string) => void;
   setWebSocketConnected: (connected: boolean) => void;
@@ -37,7 +36,6 @@ export const useDroneStore = create<DroneStoreState>((set) => ({
   gateway: null,
   selectedDroneId: null,
   websocketConnected: false,
-  lastUpdateAt: null,
   setInitialDrones: (drones) =>
     set((state) => {
       const nextDrones: Record<string, DroneStatus> = {};
@@ -45,25 +43,22 @@ export const useDroneStore = create<DroneStoreState>((set) => ({
       const selectedDroneId = state.selectedDroneId && nextDrones[state.selectedDroneId] ? state.selectedDroneId : drones[0]?.id ?? null;
       return {
         drones: nextDrones,
-        selectedDroneId,
-        lastUpdateAt: new Date().toISOString()
+        selectedDroneId
       };
     }),
   selectDrone: (id) => set({ selectedDroneId: id }),
   setWebSocketConnected: (connected) => set({ websocketConnected: connected }),
   ingestMessage: (message) =>
     set((state) => {
-      const lastUpdateAt = new Date().toISOString();
       if (message.type === "drone_status") {
         return {
           drones: { ...state.drones, [message.data.id]: message.data },
           trails: appendTrail(state.trails, message.data),
-          selectedDroneId: state.selectedDroneId ?? message.data.id,
-          lastUpdateAt
+          selectedDroneId: state.selectedDroneId ?? message.data.id
         };
       }
       if (message.type === "drone_event") {
-        return { events: [message.data, ...state.events].slice(0, 100), lastUpdateAt };
+        return { events: [message.data, ...state.events].slice(0, 100) };
       }
       if (message.type === "drone_removed") {
         const nextDrones = { ...state.drones };
@@ -73,13 +68,12 @@ export const useDroneStore = create<DroneStoreState>((set) => ({
         return {
           drones: nextDrones,
           trails: nextTrails,
-          selectedDroneId: state.selectedDroneId === message.data.drone_id ? null : state.selectedDroneId,
-          lastUpdateAt
+          selectedDroneId: state.selectedDroneId === message.data.drone_id ? null : state.selectedDroneId
         };
       }
       if (message.type === "gateway_status") {
-        return { gateway: message.data, lastUpdateAt };
+        return { gateway: message.data };
       }
-      return { lastUpdateAt };
+      return state;
     })
 }));

@@ -37,9 +37,14 @@ outside this webapp.
   `droneUtils.ts` (action availability), `stateMachine.ts` (the four-state drone model and
   the operator's next options).
 - `frontend/src/components/shell/` — the frame around every page. `AppShell.tsx` owns the one map
-  behind the pages, so the camera, markers and trails survive switching; `StatusStrip.tsx`,
-  `NavRail.tsx` and `MapTools.tsx` surround it. Pages float their cards over the map and let the
-  gaps through to it (`pointer-events`). `features/drones/useGatewayLink.ts` feeds the store.
+  behind the pages, so the camera, markers and trails survive switching; `NavRail.tsx` (with the
+  gateway and link state), `MapTools.tsx` and `NotificationPill.tsx` surround it. Pages float their
+  cards over the map and let the gaps through to it (`pointer-events`).
+  `features/drones/useGatewayLink.ts` feeds the store.
+- `frontend/src/features/notifications/` — `notify({ level, message, key? })` raises a message on
+  the pill from anywhere, inside or outside React; a keyed one stays until
+  `clearNotification(key)`. `watchFleet.ts` raises what the fleet does, on changes only, so
+  telemetry neither renders anything nor re-raises a dismissed message.
 - `frontend/src/components/ui/` — shared primitives: `Card`, `IconButton`, `NumberField`.
 - `frontend/src/components/fly/` — the operator page. `FlyPage.tsx` composes the cards and sends
   commands; `StateStrip.tsx` renders the state strip; `MissionCard.tsx` shows what the drone holds;

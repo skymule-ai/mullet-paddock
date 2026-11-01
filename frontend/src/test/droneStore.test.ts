@@ -16,8 +16,7 @@ describe("drone store", () => {
       events: [],
       gateway: null,
       selectedDroneId: null,
-      websocketConnected: false,
-      lastUpdateAt: null
+      websocketConnected: false
     });
   });
 

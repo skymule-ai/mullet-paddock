@@ -2,6 +2,7 @@ import { useMemo } from "react";
 
 import { gatewayClient } from "../../api/client";
 import { useDroneStore } from "../../features/drones/droneStore";
+import { notify } from "../../features/notifications/notificationStore";
 import type { ActionResponse, DroneCommand } from "../../features/drones/droneTypes";
 import { CommandPanel } from "./CommandPanel";
 import { DroneCard } from "./DroneCard";
@@ -31,14 +32,16 @@ export function FlyPage({ logOpen }: { logOpen: boolean }) {
   const isConnected = Boolean(selectedDrone?.connected);
 
   function note(droneId: string, severity: "info" | "warning", message: string) {
+    if (severity === "warning") notify({ level: "warning", message: `${droneId}: ${message}` });
     ingestMessage({
       type: "drone_event",
       data: { id: `gateway-${Date.now()}`, drone_id: droneId, timestamp: new Date().toISOString(), severity, source: "gateway", message }
     });
   }
 
-  // A rejected command would otherwise vanish silently; show it on the event log. An accepted
-  // recording command shows too: its message says where the run was saved.
+  // A rejected command would otherwise vanish silently; show it on the pill and on the event log,
+  // which may be hidden. An accepted recording command is logged too: its message says where the
+  // run was saved.
   async function runAction(droneId: string, action: () => Promise<ActionResponse>, announce = false) {
     try {
       const response = await action();
