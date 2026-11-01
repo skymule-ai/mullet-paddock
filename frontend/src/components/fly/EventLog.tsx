@@ -8,7 +8,7 @@ interface EventLogProps {
 }
 
 export function EventLog({ events, selectedDroneId }: EventLogProps) {
-  const visibleEvents = selectedDroneId ? events.filter((event) => event.drone_id === selectedDroneId) : events;
+  const visibleEvents = selectedDroneId ? events.filter((event) => event.drone_id === selectedDroneId || event.drone_id === "") : events;
 
   return (
     <Card title="Event Log" className="event-log">

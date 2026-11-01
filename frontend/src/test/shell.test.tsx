@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pageFromHash, ROUTES } from "../app/routes";
 import { AppShell } from "../components/shell/AppShell";
 import { useDroneStore } from "../features/drones/droneStore";
 import { useBuilderStore } from "../features/missions/builderStore";
+import { useNotificationStore } from "../features/notifications/notificationStore";
 
 // jsdom has no WebGL: the map never loads, so the shell runs without one.
 vi.mock("maplibre-gl", () => ({
@@ -27,7 +28,15 @@ vi.mock("maplibre-gl", () => ({
 }));
 
 class FakeWebSocket {
-  close() {}
+  static instances: FakeWebSocket[] = [];
+  onopen: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor() {
+    FakeWebSocket.instances.push(this);
+  }
+  close() {
+    this.onclose?.();
+  }
 }
 
 function renderShell() {
@@ -60,12 +69,15 @@ describe("AppShell", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: { "Content-Type": "application/json" } })));
     vi.stubGlobal("WebSocket", FakeWebSocket);
     window.location.hash = ROUTES.fly;
+    FakeWebSocket.instances = [];
   });
 
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
-    useDroneStore.setState({ drones: {}, selectedDroneId: null, websocketConnected: false });
+    vi.useRealTimers();
+    useDroneStore.setState({ drones: {}, selectedDroneId: null, websocketConnected: false, events: [] });
+    useNotificationStore.setState({ items: [] });
     useBuilderStore.setState({ framework: null, droneId: undefined });
   });
 
@@ -98,13 +110,67 @@ describe("AppShell", () => {
     expect(log().disabled).toBe(true);
   });
 
-  it("reports the live link and the gateway in the status strip", () => {
+  it("reports the live link and the gateway at the bottom of the rail", () => {
+    renderShell();
+    const rail = within(screen.getByRole("navigation", { name: "Main" }));
+
+    expect(rail.getByLabelText("Live link offline")).toBeTruthy();
+    expect(rail.getByLabelText("Gateway offline")).toBeTruthy();
+    act(() => useDroneStore.setState({ websocketConnected: true }));
+    expect(rail.getByLabelText("Live link online")).toBeTruthy();
+    expect(document.querySelector("header, time")).toBeNull();
+  });
+
+  it("stays quiet until the gateway answers or fails", () => {
     renderShell();
 
-    expect(screen.getByLabelText("Live link offline")).toBeTruthy();
-    expect(screen.getByLabelText("Gateway offline")).toBeTruthy();
-    act(() => useDroneStore.setState({ websocketConnected: true }));
-    expect(screen.getByLabelText("Live link online")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("raises an offline gateway once the health check fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("refused"))));
+    renderShell();
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Gateway offline");
+  });
+
+  it("raises a lost live link once per outage, so a dismissal lasts until it returns", () => {
+    vi.useFakeTimers();
+    renderShell();
+    const [first] = FakeWebSocket.instances;
+    act(() => first.onopen?.());
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    act(() => first.onclose?.());
+    expect(screen.getByRole("alert").textContent).toContain("Live link lost");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // A failed reconnect closes again.
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    act(() => FakeWebSocket.instances[1].onclose?.());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(useDroneStore.getState().events.filter((event) => event.message === "Live link lost")).toHaveLength(1);
+
+    act(() => {
+      vi.advanceTimersByTime(1100);
+    });
+    act(() => FakeWebSocket.instances[2].onopen?.());
+    expect(useDroneStore.getState().websocketConnected).toBe(true);
+    act(() => FakeWebSocket.instances[2].onclose?.());
+    expect(screen.getByRole("alert").textContent).toContain("Live link lost");
+  });
+
+  it("raises nothing when the shell closes its own socket", () => {
+    const { unmount } = renderShell();
+    act(() => FakeWebSocket.instances[0].onopen?.());
+
+    unmount();
+
+    expect(useNotificationStore.getState().items).toEqual([]);
+    expect(useDroneStore.getState().events).toEqual([]);
   });
 
   it("offers the 3D view only while a builder is open", () => {
