@@ -70,21 +70,21 @@
   left: 30px;
   padding: 2px 6px;
   border-radius: 2px;
-  background: var(--primary-bg);
-  color: var(--primary-text);
+  background: var(--surface-raised);
+  color: var(--text);
   font-size: var(--text-xs);
   font-weight: 600;
   white-space: nowrap;
   transform: translateY(-50%);
 }
 
-.drone-marker-selected .drone-marker-label {
-  background: var(--drone-color);
+.drone-marker-selected {
+  z-index: 1;
 }
 
-.drone-marker-selected .drone-marker-arrow svg {
-  stroke: #ffffff;
-  stroke-width: 2;
+.drone-marker-selected .drone-marker-label {
+  background: var(--primary-bg);
+  color: var(--primary-text);
 }
 
 /* 3D height knobs and blob overlay (useHeightHandles.ts): placed by transform, dragged vertically. */
