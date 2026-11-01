@@ -43,6 +43,7 @@ import { withMapBuildings, withoutMapBuildings } from "../../../features/mission
 import { draftWarnings, fromSpec, SCHEMA, toSpec } from "../../../features/missions/ergodic/spec";
 import { frameworkAvailability, FRAMEWORKS } from "../../../features/missions/frameworks";
 import { SATELLITE_LAYER, TERRAIN_SOURCE } from "../../../features/missions/mapStyle";
+import { NumberField } from "../../ui/NumberField";
 import { MissionStatusCard } from "../MissionStatusCard";
 import { readBuildingFootprints } from "./ergodicLayers";
 import { useHeightHandles } from "./useHeightHandles";
@@ -420,42 +421,6 @@ function IconButton({ label, onClick, disabled, pressed, children }: { label: st
     <button type="button" className={`icon-button ${pressed ? "active" : ""}`} aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
       {children}
     </button>
-  );
-}
-
-function NumberField({
-  label,
-  value,
-  onChange,
-  min,
-  max,
-  step = 0.1,
-  disabled
-}: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-  min?: number;
-  max?: number;
-  step?: number;
-  disabled?: boolean;
-}) {
-  return (
-    <label>
-      {label}
-      <input
-        type="number"
-        value={value}
-        min={min}
-        max={max}
-        step={step}
-        disabled={disabled}
-        onChange={(event) => {
-          const next = event.target.valueAsNumber;
-          if (Number.isFinite(next) && (min === undefined || next >= min) && (max === undefined || next <= max)) onChange(next);
-        }}
-      />
-    </label>
   );
 }
 
