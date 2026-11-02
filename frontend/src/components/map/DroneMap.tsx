@@ -3,11 +3,13 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { type GeoJSONSource, LngLatBounds, Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 
-import { useDroneStore } from "../features/drones/droneStore";
-import type { DroneStatus } from "../features/drones/droneTypes";
-import { mapStyle } from "../features/missions/mapStyle";
+import { useDroneStore } from "../../features/drones/droneStore";
+import type { DroneStatus } from "../../features/drones/droneTypes";
+import { formatDms } from "../../features/drones/droneUtils";
+import { DRONE_COLORS } from "../../features/missions/mapTheme";
+import { mapStyle } from "../../features/missions/mapStyle";
+import { cardClearance } from "./cardClearance";
 
-const DRONE_COLORS = ["#2563eb", "#db2777", "#16a34a", "#ea580c", "#7c3aed", "#0891b2"];
 const TRAIL_LAYER = "drone-trails";
 // Navigation pointer, tip up (north); each marker rotates it by the drone's heading.
 const ARROW_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2 L20 21 L12 16.5 L4 21 Z" /></svg>';
@@ -18,6 +20,7 @@ interface DroneMarker {
   marker: Marker;
   element: HTMLButtonElement;
   arrow: HTMLElement;
+  label: HTMLElement;
 }
 
 // Stable per drone id, so a drone keeps its colour when others join or leave.
@@ -42,18 +45,17 @@ function createDroneMarker(id: string, onSelect: () => void): DroneMarker {
   arrow.innerHTML = ARROW_SVG;
   const label = document.createElement("span");
   label.className = "drone-marker-label";
-  label.textContent = id;
   element.append(arrow, label);
   // Selecting from the map is the hook for the future drone detail box.
   element.addEventListener("click", (event) => {
     event.stopPropagation();
     onSelect();
   });
-  return { marker: new Marker({ element }), element, arrow };
+  return { marker: new Marker({ element }), element, arrow, label };
 }
 
 /**
- * The fleet map. The dashboard uses it as is; the mission builder draws on it through `onReady`.
+ * The fleet map. Fly uses it as is; the mission builder draws on it through `onReady`.
  *
  * @param props.onReady - Receives the map once its style has loaded.
  */
@@ -104,6 +106,8 @@ export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) 
           markers.set(id, entry);
         }
         entry.marker.setLngLat([drone.lon, drone.lat]);
+        // Coordinates on the selected drone only: a tight fleet's labels would cover each other.
+        entry.label.textContent = drone.id === selectedDroneId ? `${drone.id} | ${formatDms(drone.lat, drone.lon)}` : drone.id;
         entry.arrow.style.transform = `rotate(${((drone.yaw ?? 0) * 180) / Math.PI - map.getBearing()}deg)`;
         entry.element.classList.toggle("drone-marker-selected", drone.id === selectedDroneId);
       }
@@ -122,7 +126,7 @@ export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) 
         const bounds = new LngLatBounds();
         for (const { marker } of markers.values()) bounds.extend(marker.getLngLat());
         // Zoom 17 keeps streets in view around a tight fleet; closer, the first view can be a blank patch.
-        map.fitBounds(bounds, { padding: 80, maxZoom: 17, duration: 0 });
+        map.fitBounds(bounds, { padding: cardClearance(map), maxZoom: 17, duration: 0 });
       }
     };
     const schedule = () => {

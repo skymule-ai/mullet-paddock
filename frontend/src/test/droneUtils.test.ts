@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { LocalizationStatus } from "../features/drones/droneTypes";
 import {
   buildWebSocketUrl,
+  formatDms,
   formatHeartbeatAge,
+  formatUtcTime,
   getActionAvailability,
   hasStartableMission,
   localizationMode
@@ -130,5 +132,18 @@ describe("drone utilities", () => {
       expect(getPossibleNextItems({ ...baseStatus, state }, getActionAvailability({ ...baseStatus, state }))).not.toHaveLength(0);
     }
     expect(getPossibleNextItems({ ...baseStatus, state: "HOVER" }, getActionAvailability(baseStatus))[0]?.label).toBe("Unknown state");
+  });
+
+  it("formats a position in degrees, minutes and seconds, with hemispheres", () => {
+    expect(formatDms(47.397971, 8.546164)).toBe(`47°23'53"N 8°32'46"E`);
+    expect(formatDms(-33.5, -70.25)).toBe(`33°30'00"S 70°15'00"W`);
+  });
+
+  it("carries rounded seconds into the minutes and degrees", () => {
+    expect(formatDms(44.9999999, 10.0166666)).toBe(`45°00'00"N 10°01'00"E`);
+  });
+
+  it("formats a time of day in UTC", () => {
+    expect(formatUtcTime(new Date("2026-10-30T17:31:26.900Z"))).toBe("17:31:26Z");
   });
 });

@@ -1,0 +1,41 @@
+/* Every colour, size and font in the UI. Colour is reserved for meaning (ok, warn, danger); the
+   primary action is solid white. Colours the map draws itself live in features/missions/mapTheme.ts.
+   Contrast floors for field use: --text 7:1 and --text-dim 4.5:1 on any surface here. */
+:root {
+  color-scheme: dark;
+
+  --font: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: 0.6875rem; /* 11 px, labels only */
+  --text-sm: 0.75rem;
+  --text-md: 0.8125rem; /* 13 px, body */
+  --text-lg: 1.25rem;
+
+  --bg: #000000;
+  --surface: #0d0e10;
+  --surface-raised: #17181b;
+  --surface-hover: #222428;
+  --line: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.32);
+
+  --text: #f4f4f5;
+  --text-dim: #a8a8b0;
+  --text-disabled: #6b6b73;
+
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --danger: #f87171;
+  --danger-solid: #b91c1c;
+  --info: #60a5fa;
+
+  --primary-bg: #ffffff;
+  --primary-text: #000000;
+
+  --radius: 3px;
+  --gap: 10px;
+  --strip-height: 26px;
+  --rail-width: 52px;
+  --card-width: 340px;
+  --side-card-width: 280px;
+  --control-height: 36px;
+  --command-height: 48px;
+}

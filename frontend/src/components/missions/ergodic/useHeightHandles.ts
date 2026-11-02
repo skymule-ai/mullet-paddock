@@ -11,6 +11,7 @@ import { useEffect } from "react";
 
 import { blobColor, centerOf, type Blob, type Draft } from "../../../features/missions/ergodic/draft";
 import { useErgodicDraft } from "../../../features/missions/ergodic/draftStore";
+import { GIZMO, MISSION } from "../../../features/missions/mapTheme";
 import {
   angleAtPointer,
   axisTip,
@@ -53,7 +54,7 @@ const TIP_CLEARANCE_PX = 16;
 // A ring seen this close to edge-on (its screen area over a face-on circle's) is hidden: it gives
 // no angle to drag and lies across the arrows.
 const MIN_RING_OPENNESS = 0.2;
-const GIZMO_COLORS: Record<WorldAxis, string> = { north: "#dc2626", east: "#16a34a", up: "#2563eb" };
+const GIZMO_COLORS: Record<WorldAxis, string> = GIZMO;
 const GIZMO_LABELS: Record<WorldAxis, string> = { north: "N", east: "E", up: "Up" };
 
 const MIN_OBSTACLE_HEIGHT_M = 0.5;
@@ -270,7 +271,7 @@ function knobsFor(draft: Draft): Knob[] {
             target: { layer: "obstacle" as const, index },
             ground: centerOf(obstacle),
             height: obstacle.height,
-            color: overflyable(obstacle, draft) ? "#f59e0b" : "#dc2626"
+            color: overflyable(obstacle, draft) ? MISSION.overflyable : MISSION.obstacle
           }
         ]
   );
@@ -417,7 +418,7 @@ export function useHeightHandles(map: MapLibreMap | null): void {
       for (const axis of AXES) {
         const tip = project(axisTip(blob, axis));
         if (!tip || heads.some(({ end }) => Math.hypot(end.x - tip.x, end.y - tip.y) < TIP_CLEARANCE_PX)) continue;
-        const circle = svgElement(svg, "circle", { cx: tip.x, cy: tip.y, r: 6, fill: "#ffffff", stroke: color }, "ellipsoid-tip");
+        const circle = svgElement(svg, "circle", { cx: tip.x, cy: tip.y, r: 6, fill: GIZMO.tip, stroke: color }, "ellipsoid-tip");
         grabbable(circle, "stretch", index, axis, `Stretch blob ${index + 1} ${axis}`);
       }
       for (const { axis, end } of heads) {

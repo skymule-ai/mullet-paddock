@@ -1,4 +1,4 @@
-import { ChevronRight, Copy, Eye, Plane, RotateCcw, WifiOff } from "lucide-react";
+import { ChevronRight, Copy, Eye, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { gatewayClient } from "../../api/client";
@@ -35,7 +35,6 @@ export function DroneFrameworkPanel({ drones, drone, onSelectDrone, onOpenFramew
               aria-pressed={drone?.id === candidate.id}
               onClick={() => onSelectDrone(candidate.id)}
             >
-              <Plane size={15} />
               <span>{candidate.id}</span>
               <small>{candidate.state}</small>
             </button>
@@ -46,7 +45,6 @@ export function DroneFrameworkPanel({ drones, drone, onSelectDrone, onOpenFramew
             aria-pressed={drone === null}
             onClick={() => onSelectDrone(null)}
           >
-            <WifiOff size={15} />
             <span>Offline (no drone)</span>
           </button>
         </div>
