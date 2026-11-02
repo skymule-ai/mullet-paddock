@@ -179,18 +179,6 @@ async def test_unknown_drone_is_404(client: AsyncClient):
 
 
 @pytest.mark.anyio
-async def test_connect_does_not_change_px4_state(app, client: AsyncClient):
-    app.state.adapter._status_from_heartbeat(heartbeat())
-    response = await client.post("/api/drones/uav_0/connect")
-
-    assert response.status_code == 200
-    assert response.json()["accepted"] is True
-    status = (await client.get("/api/drones/uav_0")).json()
-    assert status["armed"] is False
-    assert status["offboard"] is False
-
-
-@pytest.mark.anyio
 async def test_takeoff_requires_a_body(app, client: AsyncClient):
     app.state.adapter._status_from_heartbeat(heartbeat())
 
@@ -268,7 +256,7 @@ def test_stored_missions_skip_files_that_are_not_specs():
 
 def test_status_changes_describe_what_the_operator_follows():
     def status(**fields):
-        base = {"id": "uav_0", "namespace": "/uav_0", "connected": True, "state": "IDLE", "armed": False,
+        base = {"id": "uav_0", "namespace": "/uav_0", "state": "IDLE", "armed": False,
                 "offboard": False, "local_position_valid": True, "command_stream_active": False}
         return DroneStatus(**{**base, **fields})
 
@@ -580,7 +568,7 @@ async def test_ros2_heartbeat_discovers_multiple_drones(ros2_adapter: Ros2DroneA
     )
 
     statuses = {status.id: status for status in await adapter.list_drones()}
-    assert statuses["uav_1"].connected is True
+    assert "uav_1" in statuses
     assert statuses["uav_2"].state == "HOLD"
     assert statuses["uav_2"].action_paths["takeoff"] == "/explicit/takeoff"
 
@@ -615,7 +603,7 @@ async def test_ros2_heartbeat_stale_removes_and_resume_discovers_again(ros2_adap
     now = time.monotonic()
 
     adapter._status_from_heartbeat(heartbeat(drone_id="uav_9"), now=now)
-    assert (await adapter.get_status("uav_9")).connected is True
+    assert (await adapter.get_status("uav_9")).id == "uav_9"
 
     removed = adapter._remove_stale_drones(now=now + 1.1)
     assert removed[0].drone_id == "uav_9"
@@ -626,7 +614,6 @@ async def test_ros2_heartbeat_stale_removes_and_resume_discovers_again(ros2_adap
 
     adapter._status_from_heartbeat(heartbeat(drone_id="uav_9", state_label="HOLD"), now=time.monotonic())
     resumed = await adapter.get_status("uav_9")
-    assert resumed.connected is True
     assert resumed.state == "HOLD"
     assert resumed.last_heartbeat_age_ms is None
 

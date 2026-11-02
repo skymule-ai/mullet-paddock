@@ -69,16 +69,6 @@ async def get_drone(drone_id: str, request: Request) -> DroneStatus:
         raise not_found(drone_id) from exc
 
 
-@router.post("/{drone_id}/connect", response_model=ActionResponse)
-async def connect_drone(drone_id: str, request: Request) -> ActionResponse:
-    return await run_command(request, drone_id, lambda adapter: adapter.connect(drone_id))
-
-
-@router.post("/{drone_id}/disconnect", response_model=ActionResponse)
-async def disconnect_drone(drone_id: str, request: Request) -> ActionResponse:
-    return await run_command(request, drone_id, lambda adapter: adapter.disconnect(drone_id))
-
-
 @router.post("/{drone_id}/takeoff", response_model=ActionResponse)
 async def takeoff_drone(drone_id: str, payload: TakeoffRequest, request: Request) -> ActionResponse:
     return await run_command(request, drone_id, lambda adapter: adapter.takeoff(drone_id, payload))

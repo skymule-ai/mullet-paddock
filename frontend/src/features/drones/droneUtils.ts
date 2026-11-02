@@ -28,19 +28,18 @@ export function hasStartableMission(status: DroneStatus | null): boolean {
 }
 
 // The heartbeat's can_* flags are authoritative (mullet_core computes them from the same
-// predicates that accept or reject the command); the UI only adds its own connection gate and,
-// for start_mission, the gateway's mission interlock.
+// predicates that accept or reject the command); the UI only adds, for start_mission, the
+// gateway's mission interlock.
 export function getActionAvailability(status: DroneStatus | null): ActionAvailability {
-  const connected = Boolean(status?.connected);
   return {
-    canTakeoff: connected && Boolean(status?.can_takeoff),
-    canLand: connected && Boolean(status?.can_land),
-    canReturnHome: connected && Boolean(status?.can_return_home),
-    canStartMission: connected && Boolean(status?.can_start_mission) && hasStartableMission(status),
-    canHold: connected && Boolean(status?.can_hold),
-    canRecord: connected && Boolean(status?.recorder),
+    canTakeoff: Boolean(status?.can_takeoff),
+    canLand: Boolean(status?.can_land),
+    canReturnHome: Boolean(status?.can_return_home),
+    canStartMission: Boolean(status?.can_start_mission) && hasStartableMission(status),
+    canHold: Boolean(status?.can_hold),
+    canRecord: Boolean(status?.recorder),
     recording: Boolean(status?.recorder?.recording),
-    blockedReason: !status ? "No drone selected" : connected ? undefined : "Connect to the drone first"
+    blockedReason: status ? undefined : "No drone selected"
   };
 }
 

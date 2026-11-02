@@ -84,20 +84,22 @@ describe("drone utilities", () => {
     expect(hasStartableMission({ ...baseStatus, missions: [{ ...readyMission, state: "FAULT" }] })).toBe(false);
   });
 
-  it("gates every command on a selected, connected drone", () => {
-    expect(getActionAvailability(null)).toMatchObject({ canLand: false, blockedReason: "No drone selected" });
-    expect(getActionAvailability({ ...baseStatus, connected: false })).toMatchObject({
+  it("gates every command on a selected drone", () => {
+    expect(getActionAvailability(null)).toMatchObject({
+      canTakeoff: false,
       canLand: false,
       canReturnHome: false,
-      blockedReason: "Connect to the drone first"
+      canStartMission: false,
+      canHold: false,
+      canRecord: false,
+      blockedReason: "No drone selected"
     });
   });
 
-  it("offers recording whenever a connected drone runs a recorder", () => {
+  it("offers recording whenever a drone runs a recorder", () => {
     const recorder = { service_path: "/uav_0/recorder/record", recording: true, run: "r", path: "", samples: 0, missions: [], seconds: 0, detail: "" };
     expect(getActionAvailability(baseStatus)).toMatchObject({ canRecord: false, recording: false });
     expect(getActionAvailability({ ...idleStatus, recorder })).toMatchObject({ canRecord: true, recording: true });
-    expect(getActionAvailability({ ...baseStatus, connected: false, recorder })).toMatchObject({ canRecord: false });
     expect(getActionAvailability({ ...baseStatus, recorder: null })).toMatchObject({ canRecord: false });
   });
 

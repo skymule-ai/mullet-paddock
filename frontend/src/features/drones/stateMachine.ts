@@ -94,9 +94,6 @@ export function getPossibleNextItems(status: DroneStatus | null, availability: A
       }
     ];
   }
-  if (!status.connected) {
-    return [{ kind: "blocked", label: "Disconnected", detail: "Connect to the drone before sending commands." }];
-  }
 
   const land = option(availability.canLand, "Land", "Lands wherever the drone is, then disarms.");
   switch (status.state) {
