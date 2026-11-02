@@ -16,7 +16,7 @@ const TAKEOFF_ALTITUDE_M = 2.0;
 
 /**
  * The operator's cards over the map: the fleet, the selected drone with its commands, and its
- * position and the event log. State and commands appear only while the drone is connected; the
+ * position and the event log. State and commands appear only while a drone is selected; the
  * log stays, since a lost drone is when it matters.
  *
  * @param props.logOpen - Whether the event log is showing.
@@ -30,7 +30,6 @@ export function FlyPage({ logOpen }: { logOpen: boolean }) {
 
   const droneList = useMemo(() => Object.values(drones).sort((a, b) => a.id.localeCompare(b.id)), [drones]);
   const selectedDrone = selectedDroneId ? drones[selectedDroneId] ?? null : null;
-  const isConnected = Boolean(selectedDrone?.connected);
 
   // The gateway logs every command's outcome. A rejection also goes on the pill, since the log
   // may be hidden; a command that never reached the gateway is logged here, as only we know of it.
@@ -58,14 +57,8 @@ export function FlyPage({ logOpen }: { logOpen: boolean }) {
     <div className="fly">
       <div className="fly-left">
         <FleetCard drones={droneList} selectedDroneId={selectedDroneId} onSelect={selectDrone} />
-        <DroneCard
-          connected={isConnected}
-          disabled={!selectedDrone}
-          status={selectedDrone}
-          onConnect={() => selectedDrone && void runAction(selectedDrone.id, () => gatewayClient.connect(selectedDrone.id))}
-          onDisconnect={() => selectedDrone && void runAction(selectedDrone.id, () => gatewayClient.disconnect(selectedDrone.id))}
-        />
-        {isConnected && (
+        <DroneCard status={selectedDrone} />
+        {selectedDrone && (
           <>
             <StateStrip status={selectedDrone} />
             <CommandPanel status={selectedDrone} onCommand={onCommand} />
@@ -74,7 +67,7 @@ export function FlyPage({ logOpen }: { logOpen: boolean }) {
       </div>
       <div className="fly-right">
         <PositionCard status={selectedDrone} />
-        {isConnected && selectedDrone && <MissionCard status={selectedDrone} />}
+        {selectedDrone && <MissionCard status={selectedDrone} />}
         {logOpen && <EventLog events={events} selectedDroneId={selectedDroneId} />}
       </div>
     </div>

@@ -60,7 +60,6 @@
   background: var(--surface-raised);
 }
 
-.fleet-row-top,
 .fleet-row-meta {
   display: flex;
   justify-content: space-between;
@@ -72,23 +71,7 @@
   font-size: var(--text-xs);
 }
 
-.fleet-link {
-  color: var(--text-dim);
-  font-size: var(--text-xs);
-}
-
-.fleet-link[data-on="true"] {
-  color: var(--ok);
-}
-
 /* Selected drone */
-.drone-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--gap);
-}
-
 .drone-name {
   overflow-wrap: anywhere;
   font-size: var(--text-lg);
@@ -221,32 +204,6 @@
   color: var(--text-dim);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
-}
-
-.press-hold-button {
-  position: relative;
-  overflow: hidden;
-}
-
-.press-hold-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
-  background: var(--danger);
-  opacity: 0.35;
-  pointer-events: none;
-}
-
-.press-hold-active .press-hold-fill {
-  width: 100%;
-  transition: width var(--hold-ms) linear;
-}
-
-.press-hold-content {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 /* Position */

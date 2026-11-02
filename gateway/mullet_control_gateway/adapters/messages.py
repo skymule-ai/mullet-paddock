@@ -55,7 +55,6 @@ def schema_error(heartbeat: Any) -> str | None:
 def heartbeat_to_status(
     heartbeat: Any,
     *,
-    previous: DroneStatus | None,
     last_error: str | None,
     heartbeat_interval_ms: int | None,
     missions: list[MissionFramework],
@@ -71,8 +70,6 @@ def heartbeat_to_status(
     Args:
         heartbeat: A `mullet_interfaces/DroneHeartbeat` with a non-blank `drone_id`, which
             becomes `DroneStatus.id` with surrounding whitespace stripped.
-        previous: The status built from this drone's previous heartbeat, or None on first sight.
-            Only its `last_event` is carried over.
         last_error: The value for `DroneStatus.last_error`. The caller decides it, because it
             combines `schema_error()` with the previous error.
         heartbeat_interval_ms: Milliseconds since the previous heartbeat, or None on first sight.
@@ -81,7 +78,7 @@ def heartbeat_to_status(
         localization: The drone's live localization status, or None.
 
     Returns:
-        A new `DroneStatus` with `connected=True`.
+        A new `DroneStatus`.
     """
     drone_id = str(heartbeat.drone_id).strip()
     local_position_valid = bool(getattr(heartbeat, "local_position_valid", False))
@@ -96,7 +93,6 @@ def heartbeat_to_status(
     return DroneStatus(
         id=drone_id,
         namespace=str(getattr(heartbeat, "ros_namespace", "")) or f"/{drone_id}",
-        connected=True,
         state=str(getattr(heartbeat, "state_label", "UNKNOWN")),
         previous_state=str(getattr(heartbeat, "previous_state_label", "")) or None,
         armed=bool(getattr(heartbeat, "armed", False)),
@@ -123,7 +119,6 @@ def heartbeat_to_status(
         alt=global_("alt"),
         px4_nav_state=str(getattr(heartbeat, "px4_nav_state_label", "")) or None,
         px4_arming_state=str(getattr(heartbeat, "px4_arming_state_label", "")) or None,
-        last_event=previous.last_event if previous is not None else "Heartbeat received",
         last_error=last_error,
         last_heartbeat_age_ms=heartbeat_interval_ms,
         missions=missions,

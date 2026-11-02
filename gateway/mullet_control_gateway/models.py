@@ -80,7 +80,6 @@ class RecorderStatus(BaseModel):
 class DroneStatus(BaseModel):
     id: str
     namespace: str
-    connected: bool
     state: str
     previous_state: str | None = None
     armed: bool
@@ -107,7 +106,6 @@ class DroneStatus(BaseModel):
     alt: float | None = None
     px4_nav_state: str | None = None
     px4_arming_state: str | None = None
-    last_event: str | None = None
     last_error: str | None = None
     last_heartbeat_age_ms: int | None = None
     missions: list[MissionFramework] = Field(default_factory=list)
