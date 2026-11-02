@@ -29,10 +29,14 @@ simulator and runs only with `MULLET_SITL_LIVE=1` (`make test-sitl`).
 
 Discovery in ROS 2 mode is heartbeat-only. The gateway starts with an empty drone list, adds drones when they publish `/mullet/heartbeat` with `mullet_interfaces/msg/DroneHeartbeat`, and removes them when heartbeat becomes stale.
 
+The gateway's timing (broadcast rate, staleness, command timeouts) lives in
+`mullet_control_gateway/gateway.yaml`, which documents each value. Every key is required, so a
+bad edit stops the gateway at startup; the Docker image picks up an edit on its next build.
+
 Commands go to the paths each heartbeat advertises: `rclpy` action clients for `takeoff`,
 `land`, and `return_home` (`mullet_interfaces/action/*`), and `std_srvs/srv/Trigger` clients
 for `start_mission` and `hold`. A command returns once `mullet_core` accepts or rejects it,
-within 3 s; progress arrives through the heartbeat.
+within `command_timeout_s`; progress arrives through the heartbeat.
 
 For host-networked Docker runs with Fast DDS, the gateway compose file sets `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` by default. Without that override, DDS discovery can show `/mullet/heartbeat` while samples are not delivered across containers.
 
