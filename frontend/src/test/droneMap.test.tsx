@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DroneMap } from "../components/DroneMap";
+import { DroneMap } from "../components/map/DroneMap";
 import { useDroneStore } from "../features/drones/droneStore";
 import type { DroneStatus } from "../features/drones/droneTypes";
 import { baseStatus } from "./fixtures";
@@ -40,6 +40,9 @@ const fake = vi.hoisted(() => {
     addSource() {}
     addLayer() {}
     fitBounds() {}
+    getContainer() {
+      return { clientWidth: 1400 };
+    }
     remove() {}
     getSource() {
       return { setData: (data: { features: unknown[] }) => fake.trails.push(data) };
@@ -100,7 +103,8 @@ describe("drone map", () => {
     ingest({ ...baseStatus, id: "uav_2", global_position_valid: false, lat: null, lon: null });
 
     const markers = liveMarkers();
-    expect(markers.map((marker) => marker.element.textContent)).toEqual(["uav_0", "uav_1"]);
+    // The first drone is selected on arrival, and only the selected one shows its coordinates.
+    expect(markers.map((marker) => marker.element.textContent)).toEqual([`uav_0 | 47°23'53"N 8°32'46"E`, "uav_1"]);
     expect(markers[0]?.lngLat).toEqual([8.546164, 47.397971]);
     expect(markers[0]?.element.querySelector<HTMLElement>(".drone-marker-arrow")?.style.transform).toBe("rotate(90deg)");
   });
@@ -129,6 +133,7 @@ describe("drone map", () => {
     flush();
 
     expect(useDroneStore.getState().selectedDroneId).toBe("uav_1");
+    expect(liveMarkers().map((marker) => marker.element.textContent)).toEqual(["uav_0", `uav_1 | 47°23'53"N 8°32'49"E`]);
     expect(liveMarkers()[1]?.element.classList.contains("drone-marker-selected")).toBe(true);
     expect(liveMarkers()[0]?.element.classList.contains("drone-marker-selected")).toBe(false);
   });

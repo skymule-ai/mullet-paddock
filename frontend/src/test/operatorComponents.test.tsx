@@ -1,36 +1,16 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ActionControlCenter } from "../components/ActionControlCenter";
-import { ControlSplitView } from "../components/ControlSplitView";
-import { DroneInfoCard } from "../components/DroneInfoCard";
-import { DroneList } from "../components/DroneList";
-import { NavigationCanvas } from "../components/NavigationCanvas";
-import { OperatorCanvas } from "../components/OperatorCanvas";
-import { StateMachineGraph } from "../components/StateMachineGraph";
+import { CommandPanel } from "../components/fly/CommandPanel";
+import { DroneCard } from "../components/fly/DroneCard";
+import { FleetCard } from "../components/fly/FleetCard";
+import { FlyPage } from "../components/fly/FlyPage";
+import { PositionCard } from "../components/fly/PositionCard";
+import { StateStrip } from "../components/fly/StateStrip";
 import { useDroneStore } from "../features/drones/droneStore";
 import type { DroneEvent } from "../features/drones/droneTypes";
 import { DRONE_STATES } from "../features/drones/stateMachine";
 import { baseStatus, idleRecorder, idleStatus } from "./fixtures";
-
-// The navigation canvas embeds a WebGL map that jsdom cannot run; its behaviour is covered in droneMap.test.tsx.
-vi.mock("maplibre-gl", () => ({
-  Map: class {
-    touchZoomRotate = { disableRotation: () => undefined };
-    on() {}
-    once() {}
-    getBearing() {
-      return 0;
-    }
-    getSource() {
-      return undefined;
-    }
-    remove() {}
-  },
-  Marker: class {},
-  LngLatBounds: class {},
-  NavigationControl: class {}
-}));
 
 const baseEvent: DroneEvent = {
   id: "event-1",
@@ -49,21 +29,18 @@ describe("operator UI components", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
-    useDroneStore.setState({ drones: {}, selectedDroneId: null });
+    useDroneStore.setState({ drones: {}, selectedDroneId: null, events: [] });
   });
 
   it("renders selected drone identity and basic state", () => {
-    const { container } = render(<DroneInfoCard status={baseStatus} />);
+    render(<DroneCard status={baseStatus} />);
 
     expect(screen.getByText("uav_0")).toBeTruthy();
     expect(screen.queryByText("/uav_0")).toBeNull();
-    expect(screen.getByText("Hold")).toBeTruthy();
-    expect(container.querySelector(".drone-name-row")?.textContent).toContain("Hold");
-    expect(container.querySelector(".drone-state-bubble")?.className).toBe("drone-state-bubble");
+    expect(screen.getByTestId("drone-state").textContent).toBe("Hold");
     expect(screen.getByText("OFFBOARD")).toBeTruthy();
     expect(screen.getByText("ARMED")).toBeTruthy();
     expect(screen.getByLabelText("Heartbeat 25 ms")).toBeTruthy();
-    expect(container.querySelectorAll(".drone-info-grid .info-bubble-icon")).toHaveLength(3);
   });
 
   it("shows the localization badge when the drone reports EKF2 sources", () => {
@@ -79,21 +56,22 @@ describe("operator UI components", () => {
       yaw_aligned: true,
       dead_reckoning: false
     };
-    render(<DroneInfoCard status={{ ...baseStatus, localization }} />);
+    render(<DroneCard status={{ ...baseStatus, localization }} />);
 
-    expect(screen.getByLabelText("Localization Outdoor · GPS+compass").className).toContain("info-bubble-muted");
+    expect(screen.getByLabelText("Localization Outdoor · GPS+compass").getAttribute("data-tone")).toBe("muted");
   });
 
   it("renders connected discovery rows with live summary fields", () => {
-    const { container } = render(<DroneList drones={[baseStatus]} selectedDroneId="uav_0" onSelect={vi.fn()} />);
+    render(<FleetCard drones={[baseStatus]} selectedDroneId="uav_0" onSelect={vi.fn()} />);
 
-    expect(screen.getByRole("button", { name: /uav_0/i }).textContent).toContain("heartbeat25 ms");
+    const row = screen.getByRole("button", { name: /uav_0/i });
+    expect(row.textContent).toContain("heartbeat25 ms");
+    expect(row.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("CONNECTED")).toBeTruthy();
-    expect(container.querySelector(".connection-badge-connected")).toBeTruthy();
   });
 
   it("renders an empty discovery state with no drones", () => {
-    render(<DroneList drones={[]} selectedDroneId={null} onSelect={vi.fn()} />);
+    render(<FleetCard drones={[]} selectedDroneId={null} onSelect={vi.fn()} />);
 
     expect(screen.getByText("No drones discovered")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
@@ -101,7 +79,7 @@ describe("operator UI components", () => {
 
   it("masks stale discovery row telemetry while keeping disconnected drones selectable", () => {
     const onSelect = vi.fn();
-    render(<DroneList drones={[{ ...baseStatus, connected: false, last_heartbeat_age_ms: 2500 }]} selectedDroneId={null} onSelect={onSelect} />);
+    render(<FleetCard drones={[{ ...baseStatus, connected: false, last_heartbeat_age_ms: 2500 }]} selectedDroneId={null} onSelect={onSelect} />);
 
     fireEvent.click(screen.getByRole("button", { name: /uav_0/i }));
 
@@ -111,11 +89,11 @@ describe("operator UI components", () => {
   });
 
   it("masks telemetry-derived drone info while disconnected", () => {
-    const { container } = render(<DroneInfoCard status={{ ...baseStatus, connected: false }} />);
+    render(<DroneCard status={{ ...baseStatus, connected: false }} />);
 
     expect(screen.getByText("Disconnected")).toBeTruthy();
     expect(screen.queryByText("Hold")).toBeNull();
-    expect(container.querySelector(".drone-info-grid")).toBeNull();
+    expect(screen.queryByTestId("drone-flags")).toBeNull();
   });
 
   it("connects with a click and disconnects after arming and holding", () => {
@@ -123,13 +101,13 @@ describe("operator UI components", () => {
     const onConnect = vi.fn();
     const onDisconnect = vi.fn();
     const { rerender } = render(
-      <DroneInfoCard connected={false} status={{ ...baseStatus, connected: false }} onConnect={onConnect} onDisconnect={onDisconnect} />
+      <DroneCard connected={false} status={{ ...baseStatus, connected: false }} onConnect={onConnect} onDisconnect={onDisconnect} />
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Connect selected drone" }));
     expect(onConnect).toHaveBeenCalledTimes(1);
 
-    rerender(<DroneInfoCard connected status={baseStatus} onConnect={onConnect} onDisconnect={onDisconnect} />);
+    rerender(<DroneCard connected status={baseStatus} onConnect={onConnect} onDisconnect={onDisconnect} />);
     const armDisconnect = screen.getByRole("button", { name: "Disconnect selected drone" });
     fireEvent.pointerDown(armDisconnect);
     fireEvent.pointerUp(armDisconnect);
@@ -145,7 +123,7 @@ describe("operator UI components", () => {
 
   it("enables exactly the commands the heartbeat allows in HOLD", () => {
     const onCommand = vi.fn();
-    render(<ActionControlCenter status={baseStatus} onCommand={onCommand} />);
+    render(<CommandPanel status={baseStatus} onCommand={onCommand} />);
 
     expect(isDisabled("Start mission")).toBe(false);
     expect(isDisabled("Return home")).toBe(false);
@@ -161,28 +139,28 @@ describe("operator UI components", () => {
 
   it("offers takeoff on the ground and hold during a mission", () => {
     const onCommand = vi.fn();
-    const { rerender } = render(<ActionControlCenter status={idleStatus} onCommand={onCommand} />);
+    const { rerender } = render(<CommandPanel status={idleStatus} onCommand={onCommand} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Takeoff" }));
     expect(isDisabled(/^Land disabled/)).toBe(true);
 
-    rerender(<ActionControlCenter status={{ ...baseStatus, state: "MISSION", can_hold: true, can_start_mission: false }} onCommand={onCommand} />);
+    rerender(<CommandPanel status={{ ...baseStatus, state: "MISSION", can_hold: true, can_start_mission: false }} onCommand={onCommand} />);
     fireEvent.click(screen.getByRole("button", { name: "Hold" }));
 
     expect(onCommand.mock.calls).toEqual([["takeoff"], ["hold"]]);
   });
 
   it("disables every command for a disconnected drone and says why", () => {
-    render(<ActionControlCenter status={{ ...baseStatus, connected: false }} onCommand={vi.fn()} />);
+    render(<CommandPanel status={{ ...baseStatus, connected: false }} onCommand={vi.fn()} />);
 
     expect(isDisabled("Land disabled. Connect to the drone first")).toBe(true);
   });
 
   it("offers Record only when the drone runs a recorder, and says why not", () => {
-    const { rerender } = render(<ActionControlCenter status={baseStatus} onCommand={vi.fn()} />);
+    const { rerender } = render(<CommandPanel status={baseStatus} onCommand={vi.fn()} />);
     expect(isDisabled("Record disabled. No flight recorder on this drone")).toBe(true);
 
-    rerender(<ActionControlCenter status={{ ...baseStatus, connected: false, recorder: idleRecorder }} onCommand={vi.fn()} />);
+    rerender(<CommandPanel status={{ ...baseStatus, connected: false, recorder: idleRecorder }} onCommand={vi.fn()} />);
     expect(isDisabled("Record disabled. Connect to the drone first")).toBe(true);
   });
 
@@ -190,7 +168,7 @@ describe("operator UI components", () => {
     const onCommand = vi.fn();
     for (const status of [idleStatus, baseStatus, { ...baseStatus, state: "MISSION" }]) {
       cleanup();
-      render(<ActionControlCenter status={{ ...status, recorder: idleRecorder }} onCommand={onCommand} />);
+      render(<CommandPanel status={{ ...status, recorder: idleRecorder }} onCommand={onCommand} />);
       expect(screen.getByText("Recorder ready")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Record" }));
     }
@@ -200,7 +178,7 @@ describe("operator UI components", () => {
   it("sends one command per click while the drone has not answered", async () => {
     let answer: () => void = () => undefined;
     const onCommand = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
-    render(<ActionControlCenter status={{ ...baseStatus, recorder: idleRecorder }} onCommand={onCommand} />);
+    render(<CommandPanel status={{ ...baseStatus, recorder: idleRecorder }} onCommand={onCommand} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Record" }));
     expect(isDisabled("Record disabled. Waiting for the drone")).toBe(true);
@@ -214,7 +192,7 @@ describe("operator UI components", () => {
   it("follows the drone's recorder: stop while recording, then what was saved", async () => {
     const onCommand = vi.fn();
     const recording = { ...idleRecorder, recording: true, run: "20260923-091500", samples: 1520, seconds: 30.4, missions: [] };
-    const { rerender } = render(<ActionControlCenter status={{ ...idleStatus, recorder: recording }} onCommand={onCommand} />);
+    const { rerender } = render(<CommandPanel status={{ ...idleStatus, recorder: recording }} onCommand={onCommand} />);
 
     expect(screen.getByText("REC 20260923-091500 · 30 s · 1520 samples · waiting for a mission")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
@@ -222,83 +200,72 @@ describe("operator UI components", () => {
     await act(async () => undefined);  // the gateway answered
 
     const saved = { ...idleRecorder, run: "20260923-091500", path: "/home/mullet/flights/20260923-091500", detail: "stopped; 1520 samples over 1 mission(s) saved, building viewer" };
-    rerender(<ActionControlCenter status={{ ...idleStatus, recorder: saved }} onCommand={onCommand} />);
+    rerender(<CommandPanel status={{ ...idleStatus, recorder: saved }} onCommand={onCommand} />);
     expect(screen.getByText(`${saved.detail} · ${saved.path}`)).toBeTruthy();
 
     const nothing = { ...idleRecorder, detail: "stopped; no mission commands arrived, nothing saved" };
-    rerender(<ActionControlCenter status={{ ...idleStatus, recorder: nothing }} onCommand={onCommand} />);
+    rerender(<CommandPanel status={{ ...idleStatus, recorder: nothing }} onCommand={onCommand} />);
     expect(screen.getByText(nothing.detail)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Record" })).toBeTruthy();
   });
 
   it("renders the four-state strip with the current state marked", () => {
-    const { container } = render(<StateMachineGraph status={baseStatus} />);
+    const { container } = render(<StateStrip status={baseStatus} />);
 
-    expect(container.querySelectorAll(".state-strip-node")).toHaveLength(DRONE_STATES.length);
+    expect(within(screen.getByRole("list", { name: "Drone states" })).getAllByRole("listitem")).toHaveLength(DRONE_STATES.length);
     const current = container.querySelectorAll('[aria-current="step"]');
     expect(current).toHaveLength(1);
     expect(current[0]?.getAttribute("data-state")).toBe("HOLD");
+    expect(screen.getByText("Airborne, holding position.")).toBeTruthy();
     expect(screen.getByText("Flies back above the takeoff point, then holds.")).toBeTruthy();
   });
 
-  it("names the running transition on the TRANSITION node", () => {
-    const { container } = render(<StateMachineGraph status={{ ...baseStatus, state: "TRANSITION", active_action: "return_home", can_hold: true }} />);
+  it("names the running transition", () => {
+    const { container } = render(<StateStrip status={{ ...baseStatus, state: "TRANSITION", active_action: "return_home", can_hold: true }} />);
 
-    expect(container.querySelector('[data-state="TRANSITION"]')?.textContent).toContain("Returning home");
+    expect(container.querySelector(".state-detail")?.textContent).toBe("Returning home");
   });
 
   it("flags an unknown state without marking any node current", () => {
-    const { container } = render(<StateMachineGraph status={{ ...baseStatus, state: "MYSTERY" }} />);
+    const { container } = render(<StateStrip status={{ ...baseStatus, state: "MYSTERY" }} />);
 
     expect(screen.getByText("Gateway reported an unknown state: MYSTERY")).toBeTruthy();
     expect(container.querySelector('[aria-current="step"]')).toBeNull();
   });
 
-  it("renders operator action, state, and event surfaces for connected drones", () => {
-    const { container } = render(
-      <OperatorCanvas events={[baseEvent]} selectedDroneId="uav_0" status={baseStatus} onCommand={vi.fn()} onConnect={vi.fn()} onDisconnect={vi.fn()} />
-    );
+  describe("the Fly page", () => {
+    const flyWith = (status: typeof baseStatus) => {
+      useDroneStore.setState({ drones: { uav_0: status }, selectedDroneId: "uav_0", events: [baseEvent] });
+      render(<FlyPage logOpen />);
+    };
 
-    expect(screen.getByText("Action Control Center")).toBeTruthy();
-    expect(screen.getByText("State Machine")).toBeTruthy();
-    expect(screen.getByText("Event Log")).toBeTruthy();
-    expect(container.querySelector(".operator-drone-area .drone-info-card")).toBeTruthy();
-    expect(container.querySelector(".operator-actions-area .action-control-center")).toBeTruthy();
-    expect(container.querySelector(".operator-events-area .event-list")?.textContent).toContain("Takeoff complete");
-    expect(container.querySelector(".operator-state-area .state-strip")).toBeTruthy();
+    it("shows commands, state and events for a connected drone", () => {
+      flyWith(baseStatus);
+
+      expect(screen.getByRole("region", { name: "Commands" })).toBeTruthy();
+      expect(screen.getByRole("region", { name: "Drone state machine" })).toBeTruthy();
+      expect(within(screen.getByRole("region", { name: "Event Log" })).getByText("Takeoff complete")).toBeTruthy();
+    });
+
+    it("gates telemetry-dependent surfaces for a disconnected drone", () => {
+      flyWith({ ...baseStatus, connected: false });
+
+      expect(screen.queryByRole("region", { name: "Commands" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Drone state machine" })).toBeNull();
+      expect(screen.queryByText("Takeoff complete")).toBeNull();
+      expect(screen.getByRole("button", { name: "Connect selected drone" })).toBeTruthy();
+    });
+
+    it("hides the event log when it is toggled off", () => {
+      useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0", events: [baseEvent] });
+      render(<FlyPage logOpen={false} />);
+
+      expect(screen.queryByText("Takeoff complete")).toBeNull();
+    });
   });
 
-  it("gates telemetry-dependent operator surfaces for disconnected drones", () => {
-    render(
-      <OperatorCanvas
-        events={[baseEvent]}
-        selectedDroneId="uav_0"
-        status={{ ...baseStatus, connected: false }}
-        onCommand={vi.fn()}
-        onConnect={vi.fn()}
-        onDisconnect={vi.fn()}
-      />
-    );
-
-    expect(screen.queryByText("Action Control Center")).toBeNull();
-    expect(screen.queryByText("State Machine")).toBeNull();
-    expect(screen.queryByText("Takeoff complete")).toBeNull();
-    expect(screen.getByRole("button", { name: "Connect selected drone" }).closest(".drone-info-card")).toBeTruthy();
-  });
-
-  it("keeps the operator controls before the navigation canvas in the split view", () => {
-    const { container } = render(
-      <ControlSplitView events={[baseEvent]} selectedDroneId="uav_0" status={baseStatus} onCommand={vi.fn()} onConnect={vi.fn()} onDisconnect={vi.fn()} />
-    );
-
-    const splitChildren = Array.from(container.querySelector(".control-split-view")?.children ?? []);
-
-    expect(splitChildren[0]?.classList.contains("operator-canvas")).toBe(true);
-    expect(splitChildren[1]?.classList.contains("navigation-canvas")).toBe(true);
-  });
-
-  it("shows local and global position in the overlay", () => {
-    render(<NavigationCanvas status={baseStatus} />);
+  it("shows local and global position", () => {
+    render(<PositionCard status={baseStatus} />);
 
     expect(screen.getByText("Local position valid")).toBeTruthy();
     expect(screen.getByText("Lat 47.397971")).toBeTruthy();

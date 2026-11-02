@@ -58,18 +58,20 @@ HOLD or MISSION --return home--> TRANSITION --> HOLD (over the takeoff point)
 anything armed --land--> TRANSITION --> IDLE
 ```
 
-The Action Control Center has five buttons: **Takeoff**, **Start mission**, **Hold**,
+The Commands card has five buttons: **Takeoff**, **Start mission**, **Hold**,
 **Return home**, and **Land**. Land is the only way down and works from any state. The
 emergency stop is the RC controller's kill switch, not this UI.
 
-The navigation map (MapLibre GL) shows every drone with a known global position as a heading
-arrow labelled with its id, plus a trail of its last ~2 minutes. Click an arrow to select that
+One map (MapLibre GL) sits behind both pages, under floating cards, and keeps its camera when
+you switch page in the left rail: **Fly** (`#/`) and **Plan** (`#/mission-builder`). It shows every
+drone with a known global position as a heading arrow labelled with its id, plus a trail of its
+last ~2 minutes; the selected drone's label adds its coordinates. Click an arrow to select that
 drone. The basemap comes from free sources through the gateway's tile cache
 (`frontend/src/features/missions/mapStyle.ts`): OpenFreeMap vector tiles (roads, water,
 buildings with heights, city and street names) and AWS Terrain Tiles for 3D terrain. Esri
 World Imagery is an optional, online-only satellite layer: its terms do not allow caching it.
 
-**Mission builder** (top bar, or `#/mission-builder`) opens the map full page with a floating
+**Plan** (left rail, or `#/mission-builder`) opens the Mission Builder on the map with a floating
 panel. Pick a drone discovered from its heartbeat, or **Offline (no drone)** to build a mission
 anywhere and download it, then a framework. A framework the drone does not advertise on
 `/mullet/mission_status`, or advertises at another spec schema, is greyed out and its tooltip
@@ -234,7 +236,7 @@ MULLET_SITL_LIVE=1 gateway/.venv/bin/python -m pytest gateway/tests/test_sitl_li
 
 ### 3. Fly it
 
-Connect the drone in the UI, then use the Action Control Center:
+Connect the drone in the UI, then use the Commands card:
 Takeoff → Start mission → Hold → Return home → Land. Expected states:
 
 ```text

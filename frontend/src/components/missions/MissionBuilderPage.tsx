@@ -1,4 +1,3 @@
-import { ArrowLeft, Route } from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useMemo, useState } from "react";
 
@@ -8,7 +7,6 @@ import { startNewDraft, useErgodicDraft } from "../../features/missions/ergodic/
 import { fromSpec } from "../../features/missions/ergodic/spec";
 import type { FrameworkEntry } from "../../features/missions/frameworks";
 import type { LatLon } from "../../features/missions/geo";
-import { DroneMap } from "../DroneMap";
 import { DroneFrameworkPanel, type StoredAction } from "./DroneFrameworkPanel";
 import { ErgodicBuilder } from "./ergodic/ErgodicBuilder";
 
@@ -26,15 +24,16 @@ function anchorFor(drone: DroneStatus | null, map: MapLibreMap | null): LatLon {
 }
 
 /**
- * The Mission Builder page: the map with a floating panel that picks a drone and a framework,
- * then hosts that framework's builder. Single robot for now.
+ * The Mission Builder page: a floating panel that picks a drone and a framework, then hosts that
+ * framework's builder on the shell's map. Single robot for now.
+ *
+ * @param props.map - The loaded map, or `null` while it loads.
  */
-export function MissionBuilderPage() {
+export function MissionBuilderPage({ map }: { map: MapLibreMap | null }) {
   const drones = useDroneStore((state) => state.drones);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
   const [droneId, setDroneId] = useState<string | null>(selectedDroneId);
   const [framework, setFramework] = useState<FrameworkEntry | null>(null);
-  const [map, setMap] = useState<MapLibreMap | null>(null);
   const [error, setError] = useState<string | null>(null);
   const droneList = useMemo(() => Object.values(drones).sort((a, b) => a.id.localeCompare(b.id)), [drones]);
   const drone = droneId ? drones[droneId] ?? null : null;
@@ -60,21 +59,13 @@ export function MissionBuilderPage() {
   };
 
   return (
-    <main className="mission-builder">
-      <DroneMap onReady={setMap} />
-      <aside className="panel mission-builder-panel" aria-label="Mission builder">
+    <div className="mission-builder">
+      <aside className="card mission-builder-panel" aria-label="Mission builder">
         {framework?.framework === "ergodic" ? (
           <ErgodicBuilder map={map} drone={drone} onBack={() => setFramework(null)} />
         ) : (
           <>
-            <a className="mission-builder-back" href="#/">
-              <ArrowLeft size={16} />
-              Dashboard
-            </a>
-            <div className="panel-heading">
-              <Route size={18} />
-              <h2>Mission Builder</h2>
-            </div>
+            <h2 className="card-title">Mission Builder</h2>
             <DroneFrameworkPanel
               drones={droneList}
               drone={drone}
@@ -90,6 +81,6 @@ export function MissionBuilderPage() {
           </>
         )}
       </aside>
-    </main>
+    </div>
   );
 }

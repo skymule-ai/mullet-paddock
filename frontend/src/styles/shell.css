@@ -1,0 +1,129 @@
+.shell {
+  display: grid;
+  height: 100vh;
+  grid-template:
+    "strip strip" var(--strip-height)
+    "rail stage" minmax(0, 1fr)
+    / var(--rail-width) minmax(0, 1fr);
+  background: var(--bg);
+}
+
+.status-strip {
+  position: relative;
+  display: flex;
+  grid-area: strip;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 12px;
+  background: var(--bg);
+  font-size: var(--text-xs);
+}
+
+/* Centred on the window, whatever sits to its right. */
+.status-clock {
+  position: absolute;
+  left: 50%;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transform: translateX(-50%);
+}
+
+.status-items {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-dim);
+}
+
+.status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Hollow when off, so the state does not rest on colour alone. */
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-width: 1.5px;
+  border-color: var(--danger);
+  border-radius: 50%;
+}
+
+.status-dot[data-on="true"] {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+
+.nav-rail {
+  display: flex;
+  grid-area: rail;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0 12px;
+  background: var(--bg);
+}
+
+.nav-logo {
+  margin-bottom: 14px;
+}
+
+.nav-item {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-dim);
+}
+
+.nav-item:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.nav-item:disabled {
+  color: var(--text-disabled);
+}
+
+.nav-item[aria-current="page"],
+.nav-item[aria-pressed="true"]:not(:disabled) {
+  color: var(--text);
+}
+
+.nav-item[aria-current="page"] {
+  border-left-color: var(--text);
+  background: var(--surface-raised);
+}
+
+.nav-link {
+  margin-top: auto;
+}
+
+/* The map fills the stage; each page floats its cards above it and lets the gaps through to it. */
+.stage {
+  position: relative;
+  overflow: hidden;
+  grid-area: stage;
+  border-top-left-radius: 6px;
+  background: var(--surface);
+}
+
+.map-tools {
+  position: absolute;
+  z-index: 4;
+  right: var(--gap);
+  bottom: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (max-width: 760px) {
+  .status-items .status-item:first-child {
+    display: none;
+  }
+}
