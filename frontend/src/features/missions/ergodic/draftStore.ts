@@ -9,7 +9,7 @@ export type Step = (typeof STEPS)[number];
 export type Tool = "select" | "rect" | "polygon" | "circle" | "blob";
 export type View = "2d" | "3d";
 
-// ponytail: bounded undo history; raise it if operators run out while drawing large sites.
+// Bounded undo history; raise it if operators run out while drawing large sites.
 const HISTORY_LIMIT = 100;
 
 interface DraftStoreState {

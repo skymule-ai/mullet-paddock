@@ -9,18 +9,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from .adapters import Ros2DroneAdapter
 from .models import DroneEvent, DroneRemoved, DroneStatus, GatewayMessage
 from .routes import drones, health, tiles, websocket
-from .settings import Settings, get_settings
+from .settings import get_settings
 from .websocket_manager import WebSocketManager
-
-
-def create_adapter(settings: Settings) -> Ros2DroneAdapter:
-    return Ros2DroneAdapter(settings)
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
     manager = WebSocketManager()
-    adapter = create_adapter(settings)
+    adapter = Ros2DroneAdapter(settings.config)
 
     async def publish(payload: DroneStatus | DroneEvent | DroneRemoved) -> None:
         if isinstance(payload, DroneEvent):

@@ -2,10 +2,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 
-from ..adapters.base import DroneAdapter, DroneServiceUnavailable
+from ..adapters import DroneServiceUnavailable, Ros2DroneAdapter
 from ..models import (
     ActionResponse,
-    DroneEvent,
     DroneStatus,
     LoadMissionRequest,
     MissionFramework,
@@ -18,7 +17,7 @@ router = APIRouter(prefix="/api/drones", tags=["drones"])
 STARTABLE_MISSION_STATES = {"READY", "PAUSED"}
 
 
-def adapter_from(request: Request) -> DroneAdapter:
+def adapter_from(request: Request) -> Ros2DroneAdapter:
     return request.app.state.adapter
 
 
@@ -149,10 +148,3 @@ async def hold(drone_id: str, request: Request) -> ActionResponse:
     except KeyError as exc:
         raise not_found(drone_id) from exc
 
-
-@router.get("/{drone_id}/events", response_model=list[DroneEvent])
-async def drone_events(drone_id: str, request: Request) -> list[DroneEvent]:
-    try:
-        return await adapter_from(request).get_events(drone_id)
-    except KeyError as exc:
-        raise not_found(drone_id) from exc
