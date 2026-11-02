@@ -1,7 +1,9 @@
 import { useState } from "react";
 
+import { ROUTES } from "../../app/routes";
 import type { ActionAvailability, DroneCommand, DroneStatus } from "../../features/drones/droneTypes";
 import { getActionAvailability } from "../../features/drones/droneUtils";
+import { getPossibleNextItems, recommendedCommand } from "../../features/drones/stateMachine";
 import { Card } from "../ui/Card";
 
 interface CommandPanelProps {
@@ -29,19 +31,41 @@ const BUTTONS: CommandButton[] = [
 export function CommandPanel({ status, onCommand }: CommandPanelProps) {
   const availability = getActionAvailability(status);
   const disabledReason = availability.blockedReason ?? `Not available in ${status?.state ?? "this state"}`;
+  const items = getPossibleNextItems(status, availability);
+  const notes = items.filter((item) => item.kind !== "command");
+  const recommended = recommendedCommand(status, availability);
+  const recorder = status?.recorder ?? null;
 
   return (
     <Card title="Commands" className="command-panel">
+      {/* Above the buttons and growing upward: what is written here must never move a button under
+          the operator's finger. Tooltips do not reach gloves or a touch screen, so reasons are text. */}
+      {notes.length > 0 && (
+        <ul className="command-notes" aria-label="Command status">
+          {notes.map((note) => (
+            <li key={note.label} data-kind={note.kind}>
+              <strong>{note.label}</strong>
+              <span>{note.detail}</span>
+              {note.needsPlan && <a href={ROUTES.plan}>Plan a mission →</a>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {recorder && <p className="recorder-line">{recorderLine(recorder)}</p>}
+
       <div className="command-grid">
         {BUTTONS.map(({ command, label, enabled, className }) => {
           const disabled = !enabled(availability);
+          const isRecommended = command === recommended;
+          const detail = items.find((item) => item.label === label)?.detail ?? label;
           return (
             <button
               key={command}
-              className={`btn btn-command ${className ?? ""}`}
+              className={`btn btn-command ${className ?? ""} ${isRecommended ? "btn-primary" : ""}`}
               disabled={disabled}
               onClick={() => onCommand(command)}
-              title={disabled ? disabledReason : label}
+              title={disabled ? disabledReason : detail}
+              aria-description={isRecommended ? "Recommended next" : undefined}
               aria-label={disabled ? `${label} disabled. ${disabledReason}` : label}
               type="button"
             >
@@ -80,19 +104,16 @@ function RecordToggle({
   }
 
   return (
-    <div className="record-toggle">
-      <button
-        className={`btn ${recording ? "btn-recording" : ""}`}
-        disabled={disabled}
-        onClick={toggle}
-        title={disabled ? reason : label}
-        aria-label={disabled ? `${label} disabled. ${reason}` : label}
-        type="button"
-      >
-        {label}
-      </button>
-      {recorder && <p className="recorder-line">{recorderLine(recorder)}</p>}
-    </div>
+    <button
+      className={`btn ${recording ? "btn-recording" : ""}`}
+      disabled={disabled}
+      onClick={toggle}
+      title={disabled ? reason : label}
+      aria-label={disabled ? `${label} disabled. ${reason}` : label}
+      type="button"
+    >
+      {label}
+    </button>
   );
 }
 

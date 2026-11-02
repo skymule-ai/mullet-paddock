@@ -55,7 +55,7 @@ export function buildWebSocketUrl(gatewayUrl: string, path = "/ws/drones"): stri
 export function compactTimestamp(timestamp: string): string {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return timestamp;
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return formatUtcTime(date);
 }
 
 function dms(degrees: number, positive: string, negative: string): string {

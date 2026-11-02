@@ -80,9 +80,32 @@
   font-size: var(--text-sm);
 }
 
-.mission-library summary {
+.mission-library summary,
+.mission-more summary {
   cursor: pointer;
   font-size: var(--text-sm);
+}
+
+.mission-more > :not(summary) {
+  margin-top: 6px;
+}
+
+.count-chip {
+  margin-left: 4px;
+  border-radius: var(--radius);
+  padding: 0 5px;
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.count-chip[data-level="error"] {
+  background: var(--danger);
+  color: var(--primary-text);
+}
+
+.count-chip[data-level="warning"] {
+  background: var(--warn);
+  color: var(--primary-text);
 }
 
 .mission-library ul,
