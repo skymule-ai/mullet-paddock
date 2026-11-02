@@ -57,3 +57,32 @@ export function compactTimestamp(timestamp: string): string {
   if (Number.isNaN(date.getTime())) return timestamp;
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
+
+function dms(degrees: number, positive: string, negative: string): string {
+  const totalSeconds = Math.round(Math.abs(degrees) * 3600);
+  const whole = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${whole}°${String(minutes).padStart(2, "0")}'${seconds}"${degrees < 0 ? negative : positive}`;
+}
+
+/**
+ * A position in degrees, minutes and seconds, as a pilot reads it.
+ *
+ * @param lat - Latitude in degrees.
+ * @param lon - Longitude in degrees.
+ * @returns For example `44°38'12"N 10°57'03"E`.
+ */
+export function formatDms(lat: number, lon: number): string {
+  return `${dms(lat, "N", "S")} ${dms(lon, "E", "W")}`;
+}
+
+/**
+ * A time of day in UTC.
+ *
+ * @param date - The instant.
+ * @returns For example `17:31:26Z`.
+ */
+export function formatUtcTime(date: Date): string {
+  return `${date.toISOString().slice(11, 19)}Z`;
+}

@@ -1,8 +1,9 @@
 import type { StyleSpecification } from "maplibre-gl";
 
 import { gatewayUrl } from "../../api/client";
+import { BASEMAP } from "./mapTheme";
 
-// One map style for the dashboard and the mission builder, from free sources:
+// One map style behind both pages, from free sources:
 // - OpenFreeMap vector tiles (OpenMapTiles schema, building heights included) and AWS Terrain
 //   Tiles (Terrarium DEM), both through the gateway's disk cache so a downloaded site works
 //   offline (gateway routes/tiles.py);
@@ -46,18 +47,18 @@ export function mapStyle(): StyleSpecification {
       }
     },
     layers: [
-      { id: "background", type: "background", paint: { "background-color": "#f1f5f0" } },
-      { id: "landcover", type: "fill", source: "vector", "source-layer": "landcover", paint: { "fill-color": "#dbe8d2", "fill-opacity": 0.8 } },
-      { id: "park", type: "fill", source: "vector", "source-layer": "park", paint: { "fill-color": "#cfe3c4", "fill-opacity": 0.8 } },
-      { id: "water", type: "fill", source: "vector", "source-layer": "water", paint: { "fill-color": "#b6d4ea" } },
-      { id: "waterway", type: "line", source: "vector", "source-layer": "waterway", paint: { "line-color": "#9ec4e2", "line-width": 1.5 } },
+      { id: "background", type: "background", paint: { "background-color": BASEMAP.background } },
+      { id: "landcover", type: "fill", source: "vector", "source-layer": "landcover", paint: { "fill-color": BASEMAP.landcover } },
+      { id: "park", type: "fill", source: "vector", "source-layer": "park", paint: { "fill-color": BASEMAP.park } },
+      { id: "water", type: "fill", source: "vector", "source-layer": "water", paint: { "fill-color": BASEMAP.water } },
+      { id: "waterway", type: "line", source: "vector", "source-layer": "waterway", paint: { "line-color": BASEMAP.waterway, "line-width": 1.5 } },
       {
         id: "roads",
         type: "line",
         source: "vector",
         "source-layer": "transportation",
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["exponential", 1.6], ["zoom"], 12, 1, 19, 14] }
+        paint: { "line-color": BASEMAP.road, "line-width": ["interpolate", ["exponential", 1.6], ["zoom"], 12, 1, 19, 14] }
       },
       { id: SATELLITE_LAYER, type: "raster", source: "satellite", layout: { visibility: "none" } },
       {
@@ -67,7 +68,7 @@ export function mapStyle(): StyleSpecification {
         "source-layer": "building",
         minzoom: 14,
         paint: {
-          "fill-extrusion-color": "#cbd5e1",
+          "fill-extrusion-color": BASEMAP.building,
           "fill-extrusion-height": ["coalesce", ["get", "render_height"], 0],
           "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
           "fill-extrusion-opacity": 0.75
@@ -84,7 +85,7 @@ export function mapStyle(): StyleSpecification {
           "text-font": ["sans-serif"],
           "text-size": ["interpolate", ["linear"], ["zoom"], 3, 11, 12, 16]
         },
-        paint: { "text-color": "#1e293b", "text-halo-color": "#ffffff", "text-halo-width": 1.4 }
+        paint: { "text-color": BASEMAP.label, "text-halo-color": BASEMAP.labelHalo, "text-halo-width": 1.2 }
       },
       {
         id: "streets",
@@ -99,7 +100,7 @@ export function mapStyle(): StyleSpecification {
           "text-font": ["sans-serif"],
           "text-size": 12
         },
-        paint: { "text-color": "#1e293b", "text-halo-color": "#ffffff", "text-halo-width": 1.4 }
+        paint: { "text-color": BASEMAP.label, "text-halo-color": BASEMAP.labelHalo, "text-halo-width": 1.2 }
       }
     ]
   };

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   addBlob,
-  BLOB_COLORS,
   blobColor,
   beginDrag,
   blobHandles,
@@ -21,6 +20,7 @@ import {
   type Polygon,
   type Rect
 } from "../features/missions/ergodic/draft";
+import { BLOB_COLORS } from "../features/missions/mapTheme";
 import { useErgodicDraft } from "../features/missions/ergodic/draftStore";
 import { densityGrid, inflationRadius, randomBlobs } from "../features/missions/ergodic/gmm";
 import { draftWarnings, fromSpec, SCHEMA, toSpec } from "../features/missions/ergodic/spec";

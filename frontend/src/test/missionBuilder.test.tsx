@@ -43,9 +43,8 @@ describe("MissionBuilderPage", () => {
   });
 
   it("builds offline without a drone, but cannot deploy", () => {
-    const { container } = render(<MissionBuilderPage />);
+    render(<MissionBuilderPage map={null} />);
 
-    expect(container.querySelector(".mission-builder .drone-map")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Offline (no drone)" }).getAttribute("aria-pressed")).toBe("true");
     expect(frameworkButton().disabled).toBe(false);
     fireEvent.click(frameworkButton());
@@ -61,7 +60,7 @@ describe("MissionBuilderPage", () => {
       drones: { uav_0: { ...baseStatus, missions: [] }, uav_1: { ...baseStatus, id: "uav_1", missions: [{ ...readyMission, spec_schema: "ergodic/1" }] } },
       selectedDroneId: "uav_0"
     });
-    render(<MissionBuilderPage />);
+    render(<MissionBuilderPage map={null} />);
 
     expect(frameworkButton().disabled).toBe(true);
     expect(frameworkButton().title).toBe("uav_0 doesn't have the MPPI Ergodic Controller yet: update the drone");
@@ -71,7 +70,7 @@ describe("MissionBuilderPage", () => {
 
   it("opens the builder for a drone that runs the framework, with its preflight", () => {
     useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0" });
-    render(<MissionBuilderPage />);
+    render(<MissionBuilderPage map={null} />);
 
     expect(screen.getByText(/Previous missions/)).toBeTruthy();
     fireEvent.click(frameworkButton());
@@ -93,7 +92,7 @@ describe("MissionBuilderPage", () => {
       obstacles: [{ kind: "circle", center: [-10, -10], radius: 2, height: 4 }],
       blobs: [{ mean: [5, 5], altitude: 3, sigmaMajor: 3, sigmaMinor: 1.5, sigmaVertical: 1, bearing: 0, pitch: 0, roll: 0, weight: 1 }]
     });
-    render(<MissionBuilderPage />);
+    render(<MissionBuilderPage map={null} />);
     fireEvent.click(frameworkButton());
     const enter = (label: string, text: string) => {
       const input = screen.getByLabelText(label);
@@ -135,7 +134,7 @@ describe("MissionBuilderPage", () => {
         { kind: "circle", center: [-10, -10], radius: 2, height: 4 }
       ]
     });
-    render(<MissionBuilderPage />);
+    render(<MissionBuilderPage map={null} />);
     fireEvent.click(frameworkButton());
     fireEvent.click(screen.getByRole("button", { name: /Obstacles$/ }));
 

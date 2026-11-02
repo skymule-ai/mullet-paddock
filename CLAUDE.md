@@ -36,20 +36,27 @@ outside this webapp.
 - `frontend/src/features/drones/` — `droneStore.ts` (state), `droneTypes.ts` (wire types),
   `droneUtils.ts` (action availability), `stateMachine.ts` (the four-state drone model and
   the operator's next options).
-- `frontend/src/components/` — operator UI. `StateMachineGraph.tsx` renders the state strip;
-  `ActionControlCenter.tsx` dispatches the five commands (takeoff, start mission, hold, return
-  home, land) and the Record toggle; `PressHoldButton.tsx` guards Disconnect.
-- `frontend/src/components/DroneMap.tsx` — the MapLibre fleet map used by the dashboard and the
-  mission builder. It subscribes to the zustand store imperatively and redraws markers and
-  trails in one `requestAnimationFrame`, so telemetry never re-renders React. maplibre-gl 6
+- `frontend/src/components/shell/` — the frame around every page. `AppShell.tsx` owns the one map
+  behind the pages, so the camera, markers and trails survive switching; `StatusStrip.tsx`,
+  `NavRail.tsx` and `MapTools.tsx` surround it. Pages float their cards over the map and let the
+  gaps through to it (`pointer-events`). `features/drones/useGatewayLink.ts` feeds the store.
+- `frontend/src/components/ui/` — shared primitives: `Card`, `IconButton`, `NumberField`.
+- `frontend/src/components/fly/` — the operator page. `FlyPage.tsx` composes the cards and sends
+  commands; `StateStrip.tsx` renders the state strip; `CommandPanel.tsx` dispatches the five commands
+  (takeoff, start mission, hold, return home, land) and the Record toggle, stuck to the bottom of
+  its column so Land is always reachable; `PressHoldButton.tsx` guards Disconnect.
+- `frontend/src/components/map/DroneMap.tsx` — the MapLibre fleet map. It subscribes to the
+  zustand store imperatively and redraws markers and trails in one `requestAnimationFrame`, so telemetry never re-renders React. maplibre-gl 6
   locates its web worker from its own bundle URL, which Vite's bundling breaks: `main.tsx`
   sets it with `setWorkerUrl(... ?worker&url)` and `vite.config.ts` builds workers as ES
   modules. Tests mock `maplibre-gl` because jsdom has no WebGL.
 - `frontend/src/components/missions/` — the Mission Builder. `MissionBuilderPage.tsx` hosts the
-  map and the floating panel; `DroneFrameworkPanel.tsx` picks a drone (or offline) and a
+  floating panel on the shell's map; `DroneFrameworkPanel.tsx` picks a drone (or offline) and a
   framework, greying out one the drone does not advertise at the builder's schema, and lists
   the drone's stored missions;   `ergodic/` is the `ergodic/3` builder (`ErgodicBuilder.tsx`
-  panel, `ergodicLayers.ts` MapLibre rendering, `useMapEditor.ts` pointer tools,
+  orchestrating `BuilderToolbar`, `ObstacleList`, `DensityPanel` and `MissionSettings`,
+  `useBuilderCamera.ts` the 2D/3D view, `ergodicLayers.ts` MapLibre rendering,
+  `useMapEditor.ts` pointer tools,
   `useHeightHandles.ts` the 3D height knobs and blob ellipsoid overlay, DOM over the map placed with the internal
   `map._camera.transform` because MapLibre projects nothing above the ground publicly). Frameworks
   are discovered from `/mullet/mission_status` (gateway: `Ros2DroneAdapter._frameworks`) and
@@ -57,13 +64,17 @@ outside this webapp.
   `READY` or `PAUSED`, and `getActionAvailability` mirrors that gate.
 - `frontend/src/features/missions/` — the builder's logic, all pure and unit-tested:
   `frameworks.ts` (registry and availability), `geo.ts` (PX4 map projection), `mapStyle.ts`
-  (the shared basemap), and `ergodic/` (`draft.ts` shapes and edits, `draftStore.ts` undo
+  (the shared basemap), `mapTheme.ts` (every colour the map draws), and `ergodic/` (`draft.ts`
+  shapes and edits, `draftStore.ts` undo
   history, `gmm.ts` density and the safety margin, `ellipsoid.ts` the 3D blob frame, `spec.ts` the `ergodic/3` document and
   warnings). `gmm.ts` mirrors `inflation_radius`, the grid resolutions and `MAX_GRID_CELLS` of
   the ergodic framework's `deploy/`; change them together.
 - `gateway/mullet_control_gateway/routes/tiles.py` — the map tile disk cache and offline
   prefetch (AWS Terrain Tiles, OpenFreeMap). Satellite imagery is never proxied.
-- Pages are picked by the URL hash in `AppShell.tsx` (`#/mission-builder`); there is no router.
+- Pages are picked by the URL hash (`frontend/src/app/routes.ts`); there is no router.
+- `frontend/src/styles/` — plain CSS, no framework. `tokens.css` holds every colour, size and font;
+  colour is reserved for meaning, and the contrast and target-size floors for field use are
+  written there. Fonts are bundled, because the field laptop may be offline.
 - `docker/`, `Makefile` — the ROS 2 gateway image, compose, and the simulator bring-up.
 
 ## SITL-first
@@ -85,7 +96,7 @@ service; not yet in `mullet-interfaces`) into `DroneStatus.recorder`, and Record
 `std_srvs/SetBool` it advertises. Recording only observes, so it is not gated on the flight state.
 `/mullet/localization_status` (`mullet_interfaces/LocalizationStatus`, 1 Hz from mullet_core: which
 sources EKF2 fuses) rides on `DroneStatus.localization` and drives the read-only badge in
-`DroneInfoCard.tsx` through `localizationMode()`; with an older vendored `mullet_interfaces` the
+`DroneCard.tsx` through `localizationMode()`; with an older vendored `mullet_interfaces` the
 gateway runs without it. Commands
 use `rclpy` `ActionClient`s (takeoff, land, return_home) and `std_srvs/Trigger` clients
 (start_mission, hold) on the paths the heartbeat advertises, cached per path. A command
@@ -101,7 +112,7 @@ Two places couple to `mullet-core` and both fail quietly rather than loudly:
   `DroneState` enum in `mullet-core/include/mullet_core/flight/types.hpp` and the labels
   emitted by `stateName()` in `mullet-core/src/flight/labels.cpp`. A label the drone sends
   that is missing here makes `isKnownDroneState()` return false and the operator view render
-  "Unknown state" — no error, no log. `droneUtils.ts` and `StateMachineGraph.tsx` key off the
+  "Unknown state" — no error, no log. `droneUtils.ts` and `StateStrip.tsx` key off the
   same labels.
 - `_heartbeat_to_status()` in `ros2_adapter.py` reads every heartbeat field through
   `getattr(heartbeat, name, default)`. A renamed or dropped field silently becomes the
