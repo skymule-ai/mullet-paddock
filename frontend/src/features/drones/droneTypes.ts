@@ -63,7 +63,6 @@ export interface LocalizationStatus {
 export interface DroneStatus {
   id: string;
   namespace: string;
-  connected: boolean;
   state: string;
   previous_state: string | null;
   armed: boolean;
@@ -90,7 +89,6 @@ export interface DroneStatus {
   alt: number | null;
   px4_nav_state: string | null;
   px4_arming_state: string | null;
-  last_event: string | null;
   last_error: string | null;
   last_heartbeat_age_ms: number | null;
   missions?: MissionFramework[];
@@ -148,6 +146,6 @@ export interface ActionAvailability {
   // A recorder is up; `recording` picks which of start or stop the toggle sends.
   canRecord: boolean;
   recording: boolean;
-  // Why every command is off (no drone selected, or not connected); undefined otherwise.
+  // Why every command is off (no drone selected); undefined otherwise.
   blockedReason?: string;
 }

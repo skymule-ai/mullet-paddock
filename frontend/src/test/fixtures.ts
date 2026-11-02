@@ -15,12 +15,11 @@ export const readyMission: MissionFramework = {
   step_ms_p99: 13.5
 };
 
-// A connected drone holding 2 m above PX4 SITL's default home, with mullet_core's HOLD flags
+// A drone holding 2 m above PX4 SITL's default home, with mullet_core's HOLD flags
 // and a READY mission.
 export const baseStatus: DroneStatus = {
   id: "uav_0",
   namespace: "/uav_0",
-  connected: true,
   state: "HOLD",
   previous_state: "TRANSITION",
   armed: true,
@@ -43,7 +42,6 @@ export const baseStatus: DroneStatus = {
   alt: 490,
   px4_nav_state: "OFFBOARD",
   px4_arming_state: "ARMED",
-  last_event: null,
   last_error: null,
   last_heartbeat_age_ms: 25,
   missions: [readyMission]

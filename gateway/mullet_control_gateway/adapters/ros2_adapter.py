@@ -208,40 +208,6 @@ class Ros2DroneAdapter:
 
     # --- Commands -------------------------------------------------------------------------
 
-    async def connect(self, drone_id: str) -> ActionResponse:
-        """Acknowledges an operator connect. Monitoring is already on for every discovered drone.
-
-        Args:
-            drone_id: The drone's id.
-
-        Returns:
-            An accepted `connect` response.
-
-        Raises:
-            KeyError: The drone is unknown.
-        """
-        self._ensure_async_runtime()
-        status = self._require_status(drone_id)
-        status.last_event = "ROS 2 monitoring requested"
-        return ActionResponse(accepted=True, drone_id=drone_id, action="connect", message="ROS 2 monitoring requested")
-
-    async def disconnect(self, drone_id: str) -> ActionResponse:
-        """Marks the drone disconnected until its next heartbeat sets it connected again.
-
-        Args:
-            drone_id: The drone's id.
-
-        Returns:
-            An accepted `disconnect` response.
-
-        Raises:
-            KeyError: The drone is unknown.
-        """
-        self._ensure_async_runtime()
-        status = self._require_status(drone_id)
-        status.connected = False
-        return ActionResponse(accepted=True, drone_id=drone_id, action="disconnect", message="ROS 2 monitoring stopped")
-
     async def takeoff(self, drone_id: str, request: TakeoffRequest) -> ActionResponse:
         """Sends a `mullet_interfaces/Takeoff` goal that keeps the drone's current yaw.
 
@@ -652,7 +618,6 @@ class Ros2DroneAdapter:
 
         status = heartbeat_to_status(
             heartbeat,
-            previous=previous,
             last_error=last_error,
             heartbeat_interval_ms=(
                 max(0, round((seen_at - existing.last_seen_at) * 1000)) if existing is not None else None

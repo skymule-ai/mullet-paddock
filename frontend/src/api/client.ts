@@ -36,8 +36,6 @@ export const gatewayClient = {
   health: () => requestJson<GatewayHealth>("/api/health"),
   listDrones: () => requestJson<DroneStatus[]>("/api/drones"),
   getDrone: (droneId: string) => requestJson<DroneStatus>(`/api/drones/${droneId}`),
-  connect: (droneId: string) => requestJson<ActionResponse>(`/api/drones/${droneId}/connect`, { method: "POST" }),
-  disconnect: (droneId: string) => requestJson<ActionResponse>(`/api/drones/${droneId}/disconnect`, { method: "POST" }),
   command: (droneId: string, command: DroneCommand, takeoff?: TakeoffRequest) =>
     requestJson<ActionResponse>(`/api/drones/${droneId}/${COMMAND_ROUTES[command]}`, {
       method: "POST",

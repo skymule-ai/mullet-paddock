@@ -59,8 +59,6 @@ git -C gateway/vendor/mullet_interfaces pull --ff-only
 GET  /api/health
 GET  /api/drones
 GET  /api/drones/{drone_id}
-POST /api/drones/{drone_id}/connect
-POST /api/drones/{drone_id}/disconnect
 POST /api/drones/{drone_id}/takeoff
 POST /api/drones/{drone_id}/land
 POST /api/drones/{drone_id}/return-home
