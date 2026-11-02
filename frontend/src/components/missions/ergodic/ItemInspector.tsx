@@ -122,7 +122,7 @@ function BlobFields({ draft, index, onEdit }: FieldsProps) {
       />
       {!is3d(draft.settings.commandMode) && (
         <p className="mission-hint inspector-note">
-          Planar mode ignores altitude. Pitch, roll and σ vertical still shape the footprint the drone flies, though the 2D rings draw only σ major, σ minor and bearing.
+          Planar mode ignores altitude.
         </p>
       )}
     </>

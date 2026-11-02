@@ -2,6 +2,7 @@
 // drone grows obstacles by, so the builder can place modes the drone will accept.
 
 import type { NorthEast } from "../geo";
+import { footprint } from "./ellipsoid";
 import { clearance, is3d, normalizeWeights, outline, type Blob, type CommandMode, type Draft, type Obstacle, type VehicleLimits } from "./draft";
 
 /** Planar grid cell of the drone's tuned profile (`configs/uav_profile.yaml`). */
@@ -92,18 +93,20 @@ export function mixtureDensity(point: NorthEast, blobs: Blob[]): number {
  *
  * @param point - Query point.
  * @param blobs - Mixture components.
+ * @param footprints - Each blob's {@link footprint}, for callers sampling many points.
  * @returns One density per blob; they sum to {@link mixtureDensity}.
  */
-export function componentDensities(point: NorthEast, blobs: Blob[]): number[] {
+export function componentDensities(point: NorthEast, blobs: Blob[], footprints = blobs.map(footprint)): number[] {
   const total = blobs.reduce((sum, blob) => sum + blob.weight, 0);
   if (total <= 0) return blobs.map(() => 0);
-  return blobs.map((blob) => {
+  return blobs.map((blob, index) => {
+    const { sigmaMajor, sigmaMinor, bearing } = footprints[index];
     const dn = point[0] - blob.mean[0];
     const de = point[1] - blob.mean[1];
-    const along = dn * Math.cos(blob.bearing) + de * Math.sin(blob.bearing);
-    const across = -dn * Math.sin(blob.bearing) + de * Math.cos(blob.bearing);
-    const exponent = (along / blob.sigmaMajor) ** 2 + (across / blob.sigmaMinor) ** 2;
-    return ((blob.weight / total) * Math.exp(-0.5 * exponent)) / (2 * Math.PI * blob.sigmaMajor * blob.sigmaMinor);
+    const along = dn * Math.cos(bearing) + de * Math.sin(bearing);
+    const across = -dn * Math.sin(bearing) + de * Math.cos(bearing);
+    const exponent = (along / sigmaMajor) ** 2 + (across / sigmaMinor) ** 2;
+    return ((blob.weight / total) * Math.exp(-0.5 * exponent)) / (2 * Math.PI * sigmaMajor * sigmaMinor);
   });
 }
 
@@ -132,12 +135,14 @@ export interface DensityGrid {
 export function densityGrid(blobs: Blob[], min: NorthEast, max: NorthEast, size = 160): DensityGrid {
   const values = new Float32Array(size * size);
   const dominant = new Uint8Array(size * size);
+  // Once per grid: this runs on every drag frame, over every sample.
+  const footprints = blobs.map(footprint);
   let peak = 0;
   for (let row = 0; row < size; row++) {
     const north = max[0] - ((row + 0.5) / size) * (max[0] - min[0]);
     for (let column = 0; column < size; column++) {
       const east = min[1] + ((column + 0.5) / size) * (max[1] - min[1]);
-      const components = componentDensities([north, east], blobs);
+      const components = componentDensities([north, east], blobs, footprints);
       const value = components.reduce((sum, density) => sum + density, 0);
       values[row * size + column] = value;
       dominant[row * size + column] = components.indexOf(Math.max(...components));

@@ -4,6 +4,7 @@
 
 import type { LatLon, NorthEast } from "../geo";
 import { BLOB_COLORS } from "../mapTheme";
+import { footprint, isTilted } from "./ellipsoid";
 
 // `trajectory` modes send the planned position with velocity feedforward, so PX4 corrects the
 // tracking error; the velocity and acceleration modes leave it uncorrected.
@@ -332,9 +333,10 @@ export function pickItem(draft: Draft, layer: ItemRef["layer"] | null, point: No
     let picked: ItemRef | null = null;
     let tightest = PICK_SIGMAS;
     draft.blobs.forEach((blob, index) => {
-      const [u, v] = axes(blob.bearing);
+      const { sigmaMajor, sigmaMinor, bearing } = footprint(blob);
+      const [u, v] = axes(bearing);
       const offset = sub(point, blob.mean);
-      const sigmas = Math.hypot(dot(offset, u) / blob.sigmaMajor, dot(offset, v) / blob.sigmaMinor);
+      const sigmas = Math.hypot(dot(offset, u) / sigmaMajor, dot(offset, v) / sigmaMinor);
       if (sigmas <= tightest) {
         tightest = sigmas;
         picked = { layer, index };
@@ -378,9 +380,12 @@ export function shapeHandles(shape: Shape): Handle[] {
  * @returns Centre, major-axis and minor-axis handles.
  */
 export function blobHandles(blob: Blob): Handle[] {
+  const center: Handle = { kind: "center", index: 0, position: blob.mean };
+  // A tilted blob's sigmas no longer match its ring: the inspector and the 3D gizmo edit those.
+  if (isTilted(blob)) return [center];
   const [u, v] = axes(blob.bearing);
   return [
-    { kind: "center", index: 0, position: blob.mean },
+    center,
     { kind: "major", index: 0, position: add(blob.mean, scale(u, 2 * blob.sigmaMajor)) },
     { kind: "minor", index: 0, position: add(blob.mean, scale(v, 2 * blob.sigmaMinor)) }
   ];

@@ -179,6 +179,15 @@ describe("density and spec", () => {
     expect(two.dominant[20 * 40 + 20]).toBe(0);
   });
 
+  it("samples a tilted blob's footprint: still about one, with its peak at the footprint's sigmas", () => {
+    const tilted: Blob = { mean: [0, 0], altitude: 5, sigmaMajor: 3, sigmaMinor: 1, sigmaVertical: 1, bearing: 0, pitch: (40 * Math.PI) / 180, roll: 0, weight: 1 };
+    const grid = densityGrid([tilted], [-20, -20], [20, 20], 200);
+
+    expect(grid.values.reduce((sum, value) => sum + value, 0) * (40 / 200) ** 2).toBeCloseTo(1, 2);
+    // 2.386335 m and 1 m across, from the drone's covariance (see ellipsoid.test.ts).
+    expect(grid.peak).toBeCloseTo(1 / (2 * Math.PI * 2.386335 * 1), 2);
+  });
+
   it("round-trips through the ergodic/3 spec", () => {
     const original = {
       ...draft(),
@@ -287,6 +296,19 @@ describe("picking items on the map", () => {
     expect(pickItem(draft, "obstacle", [1, 0])).toEqual({ layer: "obstacle", index: 0 });
     expect(pickItem(draft, "obstacle", [4, 0])).toEqual({ layer: "obstacle", index: 1 });
     expect(pickItem(draft, "obstacle", [50, 0])).toBeNull();
+  });
+
+  it("finds a tilted blob by the footprint it draws, and offers it only the centre handle", () => {
+    const tilted = { ...blob([0, 0]), sigmaVertical: 1, pitch: Math.PI / 2 };
+    const draft = { ...base, blobs: [tilted] };
+
+    // Fully pitched, the long axis stands upright: what spreads north is sigma vertical, 2 sigma = 2 m.
+    expect(pickItem(draft, "blob", [1.5, 0])).toEqual({ layer: "blob", index: 0 });
+    expect(pickItem(draft, "blob", [7.5, 0])).toBeNull();
+
+    expect(blobHandles(tilted).map((handle) => handle.kind)).toEqual(["center"]);
+    expect(blobHandles({ ...tilted, pitch: 0, roll: 0.1 }).map((handle) => handle.kind)).toEqual(["center"]);
+    expect(blobHandles({ ...tilted, pitch: 0 }).map((handle) => handle.kind)).toEqual(["center", "major", "minor"]);
   });
 
   it("finds a blob within its 2-sigma ellipse, respecting the bearing", () => {

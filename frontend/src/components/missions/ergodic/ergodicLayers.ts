@@ -21,6 +21,7 @@ import {
   type ItemRef
 } from "../../../features/missions/ergodic/draft";
 import type { Step, Tool, View } from "../../../features/missions/ergodic/draftStore";
+import { footprint } from "../../../features/missions/ergodic/ellipsoid";
 import { densityGrid, overflyable } from "../../../features/missions/ergodic/gmm";
 import { MISSION } from "../../../features/missions/mapTheme";
 
@@ -147,11 +148,12 @@ function ringLngLat(ring: NorthEast[], anchor: LatLon): LngLat[] {
 }
 
 function ellipse(blob: Blob, sigmas: number): NorthEast[] {
-  const [cos, sin] = [Math.cos(blob.bearing), Math.sin(blob.bearing)];
+  const { sigmaMajor, sigmaMinor, bearing } = footprint(blob);
+  const [cos, sin] = [Math.cos(bearing), Math.sin(bearing)];
   return Array.from({ length: ELLIPSE_SEGMENTS }, (_, i) => {
     const angle = (2 * Math.PI * i) / ELLIPSE_SEGMENTS;
-    const along = sigmas * blob.sigmaMajor * Math.cos(angle);
-    const across = sigmas * blob.sigmaMinor * Math.sin(angle);
+    const along = sigmas * sigmaMajor * Math.cos(angle);
+    const across = sigmas * sigmaMinor * Math.sin(angle);
     return [blob.mean[0] + along * cos - across * sin, blob.mean[1] + along * sin + across * cos];
   });
 }
@@ -213,7 +215,7 @@ function renderHeatmap(map: MapLibreMap, draft: Draft, threeD: boolean): void {
     return;
   }
   const ring = outline(draft.area);
-  const pad = Math.max(...draft.blobs.map((blob) => 3 * blob.sigmaMajor));
+  const pad = Math.max(...draft.blobs.map((blob) => 3 * footprint(blob).sigmaMajor));
   const min: NorthEast = [Math.min(...ring.map((p) => p[0]), ...draft.blobs.map((b) => b.mean[0] - pad)), Math.min(...ring.map((p) => p[1]), ...draft.blobs.map((b) => b.mean[1] - pad))];
   const max: NorthEast = [Math.max(...ring.map((p) => p[0]), ...draft.blobs.map((b) => b.mean[0] + pad)), Math.max(...ring.map((p) => p[1]), ...draft.blobs.map((b) => b.mean[1] + pad))];
   const grid = densityGrid(draft.blobs, min, max, HEATMAP_SIZE);
@@ -273,8 +275,9 @@ export function renderMission(map: MapLibreMap, draft: Draft, ui: MissionView): 
       for (const sigma of [1, 2]) {
         features.push(feature("blob-line", { type: "LineString", coordinates: ringLngLat(ellipse(blob, sigma), anchor) }, { sigma, color, selected }));
       }
-      const [cos, sin] = [Math.cos(blob.bearing), Math.sin(blob.bearing)];
-      for (const [along, across] of [[2 * blob.sigmaMajor, 0], [0, 2 * blob.sigmaMinor]]) {
+      const { sigmaMajor, sigmaMinor, bearing } = footprint(blob);
+      const [cos, sin] = [Math.cos(bearing), Math.sin(bearing)];
+      for (const [along, across] of [[2 * sigmaMajor, 0], [0, 2 * sigmaMinor]]) {
         const offset: NorthEast = [along * cos - across * sin, along * sin + across * cos];
         const ends = [-1, 1].map((sign) => toLngLat([blob.mean[0] + sign * offset[0], blob.mean[1] + sign * offset[1]], anchor));
         features.push(feature("blob-line", { type: "LineString", coordinates: ends }, { sigma: 0, color, selected }));
