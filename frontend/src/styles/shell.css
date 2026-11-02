@@ -2,42 +2,15 @@
   display: grid;
   height: 100vh;
   grid-template:
-    "strip strip" var(--strip-height)
     "rail stage" minmax(0, 1fr)
     / var(--rail-width) minmax(0, 1fr);
   background: var(--bg);
 }
 
-.status-strip {
-  position: relative;
-  display: flex;
-  grid-area: strip;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 12px;
-  background: var(--bg);
-  font-size: var(--text-xs);
-}
-
-/* Centred on the window, whatever sits to its right. */
-.status-clock {
-  position: absolute;
-  left: 50%;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  transform: translateX(-50%);
-}
-
-.status-items {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--text-dim);
-}
-
 .status-item {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 5px;
 }
 
@@ -99,8 +72,14 @@
   background: var(--surface-raised);
 }
 
-.nav-link {
+.nav-status {
+  display: flex;
+  width: 40px;
+  flex-direction: column;
+  gap: 6px;
   margin-top: auto;
+  color: var(--text-dim);
+  font-size: var(--text-xs);
 }
 
 /* The map fills the stage; each page floats its cards above it and lets the gaps through to it. */
@@ -122,8 +101,57 @@
   gap: 4px;
 }
 
-@media (max-width: 760px) {
-  .status-items .status-item:first-child {
-    display: none;
-  }
+/* Above the cards, and only as big as its message: the map stays usable all around it. */
+.notification-pill {
+  position: absolute;
+  z-index: 5;
+  top: var(--gap);
+  left: 50%;
+  display: flex;
+  width: max-content;
+  max-width: min(560px, 100% - 2 * var(--gap));
+  align-items: center;
+  gap: 10px;
+  border-width: 1px;
+  border-color: var(--line-strong);
+  border-radius: 24px;
+  padding: 4px 4px 4px 14px;
+  background: var(--surface-raised);
+  font-size: var(--text-md);
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+.notification-pill[data-level="urgent"] {
+  border-color: var(--danger);
+}
+
+.notification-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.notification-pill[data-level="positive"] .notification-dot {
+  background: var(--ok);
+}
+
+.notification-pill[data-level="warning"] .notification-dot {
+  background: var(--warn);
+}
+
+.notification-pill[data-level="urgent"] .notification-dot {
+  background: var(--danger);
+}
+
+.notification-message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-pill .icon-button {
+  border-radius: 50%;
 }

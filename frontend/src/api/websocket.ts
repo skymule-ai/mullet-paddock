@@ -21,11 +21,12 @@ export function connectGatewaySocket(options: GatewaySocketOptions): () => void 
       options.onOpen();
     };
     socket.onclose = () => {
+      // The caller knows. Its socket can finish closing after a new one opened (StrictMode does
+      // this), and reporting that would mark a live link as lost.
+      if (closedByCaller) return;
       options.onClose();
-      if (!closedByCaller) {
-        retryHandle = window.setTimeout(open, retryMs);
-        retryMs = Math.min(retryMs * 2, 5000);
-      }
+      retryHandle = window.setTimeout(open, retryMs);
+      retryMs = Math.min(retryMs * 2, 5000);
     };
     socket.onmessage = (event) => {
       try {

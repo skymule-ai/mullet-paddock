@@ -7,7 +7,9 @@ import { FleetCard } from "../components/fly/FleetCard";
 import { FlyPage } from "../components/fly/FlyPage";
 import { PositionCard } from "../components/fly/PositionCard";
 import { StateStrip } from "../components/fly/StateStrip";
+import { NotificationPill } from "../components/shell/NotificationPill";
 import { useDroneStore } from "../features/drones/droneStore";
+import { useNotificationStore } from "../features/notifications/notificationStore";
 import type { DroneEvent } from "../features/drones/droneTypes";
 import { DRONE_STATES } from "../features/drones/stateMachine";
 import { baseStatus, idleRecorder, idleStatus } from "./fixtures";
@@ -29,7 +31,9 @@ describe("operator UI components", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     useDroneStore.setState({ drones: {}, selectedDroneId: null, events: [] });
+    useNotificationStore.setState({ items: [] });
   });
 
   it("renders selected drone identity and basic state", () => {
@@ -315,6 +319,36 @@ describe("operator UI components", () => {
       const card = within(screen.getByRole("region", { name: "Mission" }));
       expect(card.getByText("No mission framework running on this drone")).toBeTruthy();
       expect(card.getByRole("link", { name: /Plan a mission/ }).getAttribute("href")).toBe("#/mission-builder");
+    });
+
+    it("raises a rejected command on the pill even with the event log hidden", async () => {
+      const rejected = { accepted: false, drone_id: "uav_0", action: "land", message: "not airborne", goal_id: null };
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(rejected), { headers: { "Content-Type": "application/json" } })));
+      useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0", events: [] });
+      render(
+        <>
+          <FlyPage logOpen={false} />
+          <NotificationPill />
+        </>
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /Return home/i }));
+
+      expect((await screen.findByRole("status")).textContent).toContain("uav_0: land rejected: not airborne");
+      expect(useDroneStore.getState().events[0]?.message).toBe("land rejected: not airborne");
+    });
+
+    it("shows fleet-wide events beside the selected drone's, and not another drone's", () => {
+      const others = [
+        { ...baseEvent, id: "event-2", drone_id: "", message: "Gateway offline" },
+        { ...baseEvent, id: "event-3", drone_id: "uav_1", message: "Other drone" }
+      ];
+      useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0", events: others });
+      render(<FlyPage logOpen />);
+
+      const log = within(screen.getByRole("region", { name: "Event Log" }));
+      expect(log.getByText("Gateway offline")).toBeTruthy();
+      expect(log.queryByText("Other drone")).toBeNull();
     });
 
     it("hides the event log when it is toggled off", () => {
