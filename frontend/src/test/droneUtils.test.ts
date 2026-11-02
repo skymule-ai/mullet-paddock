@@ -148,7 +148,7 @@ describe("drone utilities", () => {
     expect(formatUtcTime(new Date("2026-10-30T17:31:26.900Z"))).toBe("17:31:26Z");
   });
 
-  it("times events in UTC like the status strip, and passes through what it cannot read", () => {
+  it("times events in UTC, as mission logs do, and passes through what it cannot read", () => {
     expect(compactTimestamp("2026-10-30T17:31:26.900Z")).toBe("17:31:26Z");
     expect(compactTimestamp("not a time")).toBe("not a time");
   });
