@@ -7,6 +7,7 @@ import { CommandPanel } from "./CommandPanel";
 import { DroneCard } from "./DroneCard";
 import { EventLog } from "./EventLog";
 import { FleetCard } from "./FleetCard";
+import { MissionCard } from "./MissionCard";
 import { PositionCard } from "./PositionCard";
 import { StateStrip } from "./StateStrip";
 
@@ -75,6 +76,7 @@ export function FlyPage({ logOpen }: { logOpen: boolean }) {
       </div>
       <div className="fly-right">
         <PositionCard status={selectedDrone} />
+        {isConnected && selectedDrone && <MissionCard status={selectedDrone} />}
         {logOpen && isConnected && <EventLog events={events} selectedDroneId={selectedDroneId} />}
       </div>
     </div>

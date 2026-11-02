@@ -217,7 +217,6 @@ describe("operator UI components", () => {
     expect(current).toHaveLength(1);
     expect(current[0]?.getAttribute("data-state")).toBe("HOLD");
     expect(screen.getByText("Airborne, holding position.")).toBeTruthy();
-    expect(screen.getByText("Flies back above the takeoff point, then holds.")).toBeTruthy();
   });
 
   it("names the running transition", () => {
@@ -231,6 +230,52 @@ describe("operator UI components", () => {
 
     expect(screen.getByText("Gateway reported an unknown state: MYSTERY")).toBeTruthy();
     expect(container.querySelector('[aria-current="step"]')).toBeNull();
+  });
+
+  it("marks the command that moves the flight forward, and none while the drone is busy", () => {
+    const recommended = () => screen.getAllByRole("button").filter((button) => button.getAttribute("aria-description"));
+    const { rerender } = render(<CommandPanel status={idleStatus} onCommand={vi.fn()} />);
+    expect(recommended().map((button) => button.textContent)).toEqual(["Takeoff"]);
+
+    rerender(<CommandPanel status={baseStatus} onCommand={vi.fn()} />);
+    expect(recommended().map((button) => button.textContent)).toEqual(["Start mission"]);
+
+    rerender(<CommandPanel status={{ ...baseStatus, state: "MISSION", can_start_mission: false }} onCommand={vi.fn()} />);
+    expect(recommended()).toHaveLength(0);
+  });
+
+  it("describes what an enabled command does", () => {
+    render(<CommandPanel status={baseStatus} onCommand={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Return home" }).getAttribute("title")).toBe("Flies back above the takeoff point, then holds.");
+  });
+
+  it("says in text why a mission cannot start, with the way to fix it", () => {
+    render(<CommandPanel status={{ ...baseStatus, missions: [] }} onCommand={vi.fn()} />);
+
+    const notes = within(screen.getByRole("list", { name: "Command status" }));
+    expect(notes.getByText("No mission READY: deploy one in Plan.")).toBeTruthy();
+    expect(notes.getByRole("link", { name: /Plan a mission/ }).getAttribute("href")).toBe("#/mission-builder");
+  });
+
+  it("does not send the operator to Plan when the drone holds a mission it just won't accept yet", () => {
+    render(<CommandPanel status={{ ...baseStatus, can_start_mission: false }} onCommand={vi.fn()} />);
+
+    const notes = within(screen.getByRole("list", { name: "Command status" }));
+    expect(notes.getByText("The drone is not accepting a mission right now.")).toBeTruthy();
+    expect(notes.queryByRole("link")).toBeNull();
+  });
+
+  it("keeps a stale command stream warning next to the commands", () => {
+    render(<CommandPanel status={{ ...baseStatus, state: "MISSION", command_stream_active: false }} onCommand={vi.fn()} />);
+
+    expect(within(screen.getByRole("list", { name: "Command status" })).getByText("Command stream stale")).toBeTruthy();
+  });
+
+  it("writes nothing above the commands when there is no reason to give", () => {
+    render(<CommandPanel status={baseStatus} onCommand={vi.fn()} />);
+
+    expect(screen.queryByRole("list", { name: "Command status" })).toBeNull();
   });
 
   describe("the Fly page", () => {
@@ -254,6 +299,22 @@ describe("operator UI components", () => {
       expect(screen.queryByRole("region", { name: "Drone state machine" })).toBeNull();
       expect(screen.queryByText("Takeoff complete")).toBeNull();
       expect(screen.getByRole("button", { name: "Connect selected drone" })).toBeTruthy();
+    });
+
+    it("shows the loaded mission and offers no way to Plan while one can fly", () => {
+      flyWith(baseStatus);
+
+      const card = within(screen.getByRole("region", { name: "Mission" }));
+      expect(card.getByText("READY")).toBeTruthy();
+      expect(card.queryByRole("link")).toBeNull();
+    });
+
+    it("offers the way to Plan when the drone has nothing to fly", () => {
+      flyWith({ ...baseStatus, missions: [] });
+
+      const card = within(screen.getByRole("region", { name: "Mission" }));
+      expect(card.getByText("No mission framework running on this drone")).toBeTruthy();
+      expect(card.getByRole("link", { name: /Plan a mission/ }).getAttribute("href")).toBe("#/mission-builder");
     });
 
     it("hides the event log when it is toggled off", () => {

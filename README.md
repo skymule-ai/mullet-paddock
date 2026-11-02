@@ -60,7 +60,8 @@ anything armed --land--> TRANSITION --> IDLE
 
 The Commands card has five buttons: **Takeoff**, **Start mission**, **Hold**,
 **Return home**, and **Land**. Land is the only way down and works from any state. The
-emergency stop is the RC controller's kill switch, not this UI.
+emergency stop is the RC controller's kill switch, not this UI. The buttons never move: the next
+command in a normal flight is white, and anything blocked or automatic is written above them.
 
 One map (MapLibre GL) sits behind both pages, under floating cards, and keeps its camera when
 you switch page in the left rail: **Fly** (`#/`) and **Plan** (`#/mission-builder`). It shows every
