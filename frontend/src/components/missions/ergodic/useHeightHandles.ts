@@ -9,7 +9,16 @@
 import type { Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
 import { useEffect } from "react";
 
-import { blobColor, centerOf, type Blob, type Draft } from "../../../features/missions/ergodic/draft";
+import {
+  blobColor,
+  centerOf,
+  MAX_SIGMA_M,
+  MIN_BLOB_ALTITUDE_M,
+  MIN_OBSTACLE_HEIGHT_M,
+  MIN_SIGMA_M,
+  type Blob,
+  type Draft
+} from "../../../features/missions/ergodic/draft";
 import { useErgodicDraft } from "../../../features/missions/ergodic/draftStore";
 import { GIZMO, MISSION } from "../../../features/missions/mapTheme";
 import {
@@ -57,10 +66,6 @@ const MIN_RING_OPENNESS = 0.2;
 const GIZMO_COLORS: Record<WorldAxis, string> = GIZMO;
 const GIZMO_LABELS: Record<WorldAxis, string> = { north: "N", east: "E", up: "Up" };
 
-const MIN_OBSTACLE_HEIGHT_M = 0.5;
-const MIN_BLOB_ALTITUDE_M = 0.1;
-const MIN_SIGMA_M = 0.2;
-const MAX_SIGMA_M = 200;
 const AXES: Axis[] = ["major", "minor", "up"];
 const WORLD: WorldAxis[] = ["north", "east", "up"];
 // Below this many squared pixels per metre the view is looking straight down and a vertical drag
@@ -323,9 +328,12 @@ export function useHeightHandles(map: MapLibreMap | null): void {
     let startBlob: Blob | undefined;
     // Only a click selects a blob, and only the selected blob shows handles: panning over a blob
     // or clicking near one never grabs it. Picking uses where each blob was last drawn.
-    let selected: number | null = null;
     let onScreen: BlobOnScreen[] = [];
 
+    const selectedBlob = (): number | null => {
+      const { selected } = store.getState();
+      return selected?.layer === "blob" ? selected.index : null;
+    };
     const pointerIn = (event: MouseEvent): ScreenPoint => {
       const box = map.getContainer().getBoundingClientRect();
       return { x: event.clientX - box.left, y: event.clientY - box.top };
@@ -343,7 +351,7 @@ export function useHeightHandles(map: MapLibreMap | null): void {
       event.stopPropagation();
       const index = Number(node.dataset.blob);
       const blob = draft.blobs[index];
-      if (!blob || index !== selected) return;
+      if (!blob || index !== selectedBlob()) return;
       startBlob = blob;
       const origin = blobCenter(blob);
       if (node.dataset.kind === "rotate") {
@@ -376,7 +384,7 @@ export function useHeightHandles(map: MapLibreMap | null): void {
       if (centerPx && groundPx) {
         svgElement(svg, "line", { x1: groundPx.x, y1: groundPx.y, x2: centerPx.x, y2: centerPx.y, stroke: color }, "ellipsoid-drop");
       }
-      const isSelected = selected === index;
+      const isSelected = selectedBlob() === index;
       for (const wire of wires) {
         const d = svgPath(map, draft.anchor, wire.points);
         if (d) svgElement(svg, "path", { d, stroke: color }, `ellipsoid-${wire.kind}`);
@@ -436,7 +444,6 @@ export function useHeightHandles(map: MapLibreMap | null): void {
       // The ellipsoids stay on screen in every step, as the 2D rings do; only the Density step edits them.
       const blobsShown = view === "3d";
       const blobsEditable = blobsShown && step === "density" && !readOnly;
-      if (selected != null && (!blobsEditable || selected >= draft.blobs.length)) selected = null;
       const knobs = knobsFor(draft);
       while (buttons.length < knobs.length) {
         const button = document.createElement("button");
@@ -510,22 +517,22 @@ export function useHeightHandles(map: MapLibreMap | null): void {
       startBlob = undefined;
       store.getState().commit();
     };
-    // MapLibre fires no click after a pan. A click on a blob selects it; anywhere else, or with a
-    // drawing tool, deselects; so does Escape.
-    const select = (index: number | null) => {
-      if (index === selected) return;
-      selected = index;
-      render();
+    // MapLibre fires no click after a pan. In the 3D density step a click on a blob selects it and
+    // anywhere else deselects. The tool is read at the press: the click that places a blob has
+    // already switched to the select tool by now, and must keep that new blob selected.
+    let toolAtPress = store.getState().tool;
+    const onMapPress = () => {
+      toolAtPress = store.getState().tool;
     };
     const onMapClick = (event: MapMouseEvent) => {
-      const { tool, step, readOnly } = store.getState();
-      select(tool === "select" && step === "density" && !readOnly ? pickBlob(onScreen, event.point) : null);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") select(null);
+      const { step, view, select } = store.getState();
+      if (view !== "3d" || step !== "density" || toolAtPress !== "select") return;
+      const index = pickBlob(onScreen, event.point);
+      select(index === null ? null : { layer: "blob", index });
     };
 
     map.on("render", render);
+    map.on("mousedown", onMapPress);
     map.on("click", onMapClick);
     const unsubscribe = store.subscribe(() => {
       render();
@@ -533,17 +540,16 @@ export function useHeightHandles(map: MapLibreMap | null): void {
     });
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
-    window.addEventListener("keydown", onKey);
     render();
 
     return () => {
       map.off("render", render);
+      map.off("mousedown", onMapPress);
       map.off("click", onMapClick);
       unsubscribe();
       svg.removeEventListener("mousedown", onSvgDown);
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
-      window.removeEventListener("keydown", onKey);
       overlay.remove();
     };
   }, [map]);

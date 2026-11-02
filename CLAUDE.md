@@ -54,7 +54,8 @@ outside this webapp.
   floating panel on the shell's map; `DroneFrameworkPanel.tsx` picks a drone (or offline) and a
   framework, greying out one the drone does not advertise at the builder's schema, and lists
   the drone's stored missions;   `ergodic/` is the `ergodic/3` builder (`ErgodicBuilder.tsx`
-  orchestrating `BuilderToolbar`, `ObstacleList`, `DensityPanel` and `MissionSettings`,
+  orchestrating `BuilderToolbar`, `ObstacleList`, `DensityPanel`, `MissionSettings` and
+  `ItemInspector`, which types every parameter of the item selected in `draftStore.ts`,
   `useBuilderCamera.ts` the 2D/3D view, `ergodicLayers.ts` MapLibre rendering,
   `useMapEditor.ts` pointer tools,
   `useHeightHandles.ts` the 3D height knobs and blob ellipsoid overlay, DOM over the map placed with the internal

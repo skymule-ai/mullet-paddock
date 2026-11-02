@@ -19,6 +19,7 @@ export const MISSION = {
   obstacle: "#f87171",
   overflyable: "#fbbf24",
   density: "#c4b5fd",
+  selected: "#ffffff",
   handleFill: "#000000",
   handleCenter: "#ffffff",
   handleMidpoint: "#52525b",

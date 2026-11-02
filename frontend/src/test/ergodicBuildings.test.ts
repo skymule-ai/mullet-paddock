@@ -54,4 +54,25 @@ describe("map buildings as obstacles", () => {
     expect(withoutMapBuildings(refreshed).obstacles).toEqual([drawn]);
     expect(withMapBuildings({ ...refreshed, area: null }, []).obstacles).toEqual([drawn]);
   });
+
+  it("keeps a corrected height when the buildings refresh, and only for that building", () => {
+    const footprints = [footprint(square(0, 0, 5), 8, 1), footprint(square(12, 12, 5), 8, 2)];
+    const first = withMapBuildings(draft(), footprints);
+    const corrected = { ...first, obstacles: first.obstacles.map((obstacle, index) => (index === 0 ? { ...obstacle, height: 25, heightOverride: true } : obstacle)) };
+
+    const refreshed = withMapBuildings(corrected, footprints);
+
+    expect(refreshed.obstacles.map((obstacle) => obstacle.height)).toEqual([25, 8]);
+    expect(refreshed.obstacles[0].heightOverride).toBe(true);
+    expect(refreshed.obstacles[1].heightOverride).toBeUndefined();
+  });
+
+  it("drops a correction once its building is gone from the map", () => {
+    const first = withMapBuildings(draft(), [footprint(square(0, 0, 5), 8, 1)]);
+    const corrected = { ...first, obstacles: [{ ...first.obstacles[0], height: 25, heightOverride: true }] };
+
+    const refreshed = withMapBuildings(corrected, [footprint(square(12, 12, 5), 8, 2)]);
+
+    expect(refreshed.obstacles.map((obstacle) => obstacle.height)).toEqual([8]);
+  });
 });
