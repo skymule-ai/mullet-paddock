@@ -129,8 +129,6 @@ REST endpoints:
 GET  /api/health
 GET  /api/drones
 GET  /api/drones/{drone_id}
-POST /api/drones/{drone_id}/connect
-POST /api/drones/{drone_id}/disconnect
 POST /api/drones/{drone_id}/takeoff          body: {"altitude_m": 2.0}
 POST /api/drones/{drone_id}/land
 POST /api/drones/{drone_id}/return-home
@@ -189,8 +187,6 @@ The ROS 2 Docker compose file sets `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` by default
 
 The drone must publish `/mullet/heartbeat` using `mullet_interfaces/msg/DroneHeartbeat`. ROS 2 discovery is heartbeat-only: no drones appear until a publisher is active, and stale drones are removed after the heartbeat timeout.
 
-Connect semantics in ROS 2 mode are limited to gateway monitoring. Connect must not arm, enable offboard, publish PX4 commands, or otherwise alter flight state.
-
 ## Running Against Dockerized SITL
 
 The sibling `mullet-sim` repo is the paddock's development fleet: real PX4 SITL drones (PX4
@@ -241,7 +237,7 @@ MULLET_SITL_LIVE=1 gateway/.venv/bin/python -m pytest gateway/tests/test_sitl_li
 
 ### 3. Fly it
 
-Connect the drone in the UI, then use the Commands card:
+Select the drone in the UI, then use the Commands card:
 Takeoff → Start mission → Hold → Return home → Land. Expected states:
 
 ```text
@@ -340,7 +336,6 @@ With `make sim-dev` up, the fleet is `uav_1` and `uav_2`:
 ```bash
 curl -s localhost:8000/api/health
 curl -s localhost:8000/api/drones
-curl -sX POST localhost:8000/api/drones/uav_1/connect
 curl -sX POST localhost:8000/api/drones/uav_1/takeoff -H 'content-type: application/json' -d '{"altitude_m": 3.0}'
 curl -s localhost:8000/api/drones/uav_1            # poll: TRANSITION -> HOLD
 curl -sX POST localhost:8000/api/drones/uav_1/return-home

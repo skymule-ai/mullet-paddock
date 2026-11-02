@@ -140,7 +140,7 @@ describe("watching the fleet", () => {
 
   afterEach(() => stop());
 
-  it("raises a lost heartbeat on a connected drone, and clears it when the drone returns", () => {
+  it("raises a lost heartbeat on a drone, and clears it when the drone returns", () => {
     ingest(baseStatus);
     expect(messages()).toEqual([]);
 
@@ -159,14 +159,6 @@ describe("watching the fleet", () => {
     useDroneStore.getState().setInitialDrones([]);
 
     expect(messages()).toEqual(["Heartbeat lost: uav_0"]);
-  });
-
-  it("stays quiet about a drone the operator disconnected", () => {
-    ingest({ ...baseStatus, connected: false });
-
-    remove();
-
-    expect(messages()).toEqual([]);
   });
 
   it("does not raise a dismissed heartbeat again on later telemetry", () => {

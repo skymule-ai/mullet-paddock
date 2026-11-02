@@ -60,10 +60,10 @@ outside this webapp.
   `CommandPanel.tsx` dispatches the five commands (takeoff, start mission, hold, return home, land)
   and the Record toggle. It sticks to the bottom of its column so Land is always reachable, writes
   reasons above the buttons so they never move a button, and takes both those reasons and the
-  highlighted next command from `stateMachine.ts`. `PressHoldButton.tsx` guards Disconnect.
+  highlighted next command from `stateMachine.ts`.
   `EventLog.tsx` prints the gateway's event log as terminal lines (time, drone, source, message),
-  newest at the bottom, following new lines until the operator scrolls up; it stays open while the
-  drone is disconnected.
+  newest at the bottom, following new lines until the operator scrolls up; it stays open
+  after the drone's heartbeat is lost.
 - `frontend/src/components/map/DroneMap.tsx` — the MapLibre fleet map. It subscribes to the
   zustand store imperatively and redraws markers and trails in one `requestAnimationFrame`, so telemetry never re-renders React. maplibre-gl 6
   locates its web worker from its own bundle URL, which Vite's bundling breaks: `main.tsx`
@@ -143,7 +143,7 @@ Two places couple to `mullet-core` and both fail quietly rather than loudly:
 
 When `mullet_core` changes its FSM or heartbeat schema, check both. The heartbeat's `can_*`
 capability flags are authoritative for whether a command will be accepted;
-`getActionAvailability()` only ANDs them with `connected`. There are no local fallbacks.
+`getActionAvailability()` only adds the mission interlock. There are no local fallbacks.
 
 Adding a heartbeat field touches three repos in order: `mullet-interfaces` declares it in the
 `.msg`, `mullet-core` populates it in `buildHeartbeatMessage()` and bumps `schema_version`,
