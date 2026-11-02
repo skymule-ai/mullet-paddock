@@ -3,6 +3,7 @@
 // history can hold plain snapshots.
 
 import type { LatLon, NorthEast } from "../geo";
+import { BLOB_COLORS } from "../mapTheme";
 
 // `trajectory` modes send the planned position with velocity feedforward, so PX4 corrects the
 // tracking error; the velocity and acceleration modes leave it uncorrected.
@@ -405,8 +406,6 @@ export function rectFromCorners(a: NorthEast, b: NorthEast): Rect {
 
 // --- Blob edits ------------------------------------------------------------------------------
 
-/** Blob colours by position, clear of the area blue, the obstacle red and the fly-over amber. */
-export const BLOB_COLORS = ["#7c3aed", "#0d9488", "#db2777", "#65a30d", "#0891b2", "#c026d3", "#4f46e5", "#15803d", "#be185d", "#0369a1"] as const;
 const MIN_WEIGHT = 0.01;
 
 /**

@@ -20,15 +20,13 @@ import {
 } from "../../../features/missions/ergodic/draft";
 import type { Step, Tool, View } from "../../../features/missions/ergodic/draftStore";
 import { densityGrid, overflyable } from "../../../features/missions/ergodic/gmm";
+import { MISSION } from "../../../features/missions/mapTheme";
 
 export const MISSION_SOURCE = "mission";
 export const HEATMAP_SOURCE = "mission-heatmap";
 export const HANDLE_LAYER = "mission-handles";
 
-const AREA_COLOR = "#2563eb";
-const OBSTACLE_COLOR = "#dc2626";
-const OVERFLYABLE_COLOR = "#f59e0b";
-const DENSITY_COLOR = "#7c3aed";
+const { area: AREA_COLOR, obstacle: OBSTACLE_COLOR, overflyable: OVERFLYABLE_COLOR, density: DENSITY_COLOR } = MISSION;
 const HEATMAP_SIZE = 160;
 const ELLIPSE_SEGMENTS = 48;
 const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
@@ -116,8 +114,8 @@ export function addMissionLayers(map: MapLibreMap): void {
     filter: byRole("handle"),
     paint: {
       "circle-radius": ["match", ["get", "kind"], "midpoint", 4, "center", 6, 5.5],
-      "circle-color": ["match", ["get", "kind"], "midpoint", "#e2e8f0", "center", "#0f172a", "rotate", "#f59e0b", "vertex", "#ffffff", ["coalesce", ["get", "color"], DENSITY_COLOR]],
-      "circle-stroke-color": ["match", ["get", "target"], "obstacle", OBSTACLE_COLOR, "blob", "#ffffff", AREA_COLOR],
+      "circle-color": ["match", ["get", "kind"], "midpoint", MISSION.handleMidpoint, "center", MISSION.handleCenter, "rotate", MISSION.handleRotate, "vertex", MISSION.handleFill, ["coalesce", ["get", "color"], DENSITY_COLOR]],
+      "circle-stroke-color": ["match", ["get", "target"], "obstacle", OBSTACLE_COLOR, "blob", MISSION.handleBlobStroke, AREA_COLOR],
       "circle-stroke-width": 2
     }
   });

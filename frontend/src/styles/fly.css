@@ -1,0 +1,342 @@
+.fly {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fly-left,
+.fly-right {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  overflow-y: auto;
+  top: var(--gap);
+}
+
+.fly-left {
+  bottom: var(--gap);
+  left: var(--gap);
+  width: var(--card-width);
+}
+
+/* Stops above the map tools and the attribution in the corner. */
+.fly-right {
+  right: var(--gap);
+  bottom: 76px;
+  width: var(--side-card-width);
+}
+
+.fly .card {
+  flex: 0 0 auto;
+  pointer-events: auto;
+}
+
+/* Fleet */
+.fleet-card {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.fleet-row {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 2px;
+  border-width: 1px;
+  border-color: var(--line);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.fleet-row:hover {
+  background: var(--surface-hover);
+}
+
+.fleet-row[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--surface-raised);
+}
+
+.fleet-row-top,
+.fleet-row-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fleet-row-meta {
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}
+
+.fleet-link {
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}
+
+.fleet-link[data-on="true"] {
+  color: var(--ok);
+}
+
+/* Selected drone */
+.drone-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--gap);
+}
+
+.drone-name {
+  overflow-wrap: anywhere;
+  font-size: var(--text-lg);
+  line-height: 1.2;
+}
+
+.drone-state {
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.drone-state[data-live="true"] {
+  color: var(--text);
+}
+
+.drone-flags {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.drone-flag {
+  border-width: 1px;
+  border-color: var(--line);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.drone-flag[data-tone="muted"] {
+  color: var(--text-dim);
+}
+
+.drone-flag[data-tone="warn"] {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+/* State */
+.state-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.state-strip li {
+  padding: 6px 2px;
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.state-strip li[aria-current="step"] {
+  background: var(--text);
+  color: var(--primary-text);
+  font-weight: 600;
+}
+
+.state-detail,
+.state-next {
+  font-size: var(--text-sm);
+}
+
+.state-detail {
+  color: var(--text-dim);
+}
+
+.state-next {
+  display: grid;
+  gap: 6px;
+}
+
+.state-next li {
+  display: grid;
+  gap: 1px;
+  border-left-width: 2px;
+  padding-left: 8px;
+  color: var(--text-dim);
+}
+
+.state-next strong {
+  color: var(--text);
+}
+
+.state-next [data-kind="command"] {
+  border-left-color: var(--ok);
+}
+
+.state-next [data-kind="automatic"] {
+  border-left-color: var(--info);
+}
+
+.state-next [data-kind="warning"] {
+  border-left-color: var(--warn);
+}
+
+.state-next [data-kind="blocked"] strong {
+  color: var(--text-dim);
+}
+
+.state-unknown {
+  border-left: 2px solid var(--warn);
+  padding-left: 8px;
+  color: var(--warn);
+  font-size: var(--text-sm);
+}
+
+/* Commands: stuck to the bottom of the column, so Land is reachable however long it scrolls. */
+.command-panel {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+}
+
+.command-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.command-land {
+  grid-column: 1 / -1;
+}
+
+.record-toggle {
+  display: grid;
+  gap: 4px;
+}
+
+.recorder-line {
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.press-hold-button {
+  position: relative;
+  overflow: hidden;
+}
+
+.press-hold-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: var(--danger);
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.press-hold-active .press-hold-fill {
+  width: 100%;
+  transition: width var(--hold-ms) linear;
+}
+
+.press-hold-content {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Position */
+.position-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.position-grid dt {
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+}
+
+.position-grid dd {
+  font-weight: 600;
+}
+
+.position-meta {
+  display: grid;
+  gap: 2px;
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}
+
+.position-meta [data-valid="true"] {
+  color: var(--ok);
+}
+
+.position-meta [data-valid="false"] {
+  color: var(--danger);
+}
+
+/* Event log */
+.fly .event-log {
+  min-height: 0;
+  flex: 0 1 auto;
+}
+
+.event-list {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+}
+
+.event-item {
+  border-left-width: 2px;
+  border-left-color: var(--line-strong);
+  padding-left: 8px;
+  font-size: var(--text-sm);
+}
+
+.event-item header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}
+
+.event-item[data-severity="warning"] {
+  border-left-color: var(--warn);
+}
+
+.event-item[data-severity="error"] {
+  border-left-color: var(--danger);
+}
+
+@media (max-width: 760px) {
+  .fly {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    overflow-y: auto;
+    padding: var(--gap);
+  }
+
+  .fly-left,
+  .fly-right {
+    position: static;
+    width: auto;
+    overflow: visible;
+  }
+}
