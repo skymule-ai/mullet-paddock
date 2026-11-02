@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 import type { DroneEvent, DroneStatus, GatewayHealth, GatewayMessage } from "./droneTypes";
 
-// ~2 minutes of track at the gateway's 5 Hz per-drone broadcast.
+// ~2 minutes of track at the gateway's 5 Hz per-drone broadcast (`broadcast_period_s` in gateway.yaml).
 export const TRAIL_POINTS = 600;
 
 export type LonLat = [number, number];

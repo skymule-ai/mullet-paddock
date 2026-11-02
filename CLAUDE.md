@@ -30,9 +30,13 @@ outside this webapp.
 
 - `gateway/mullet_control_gateway/` — FastAPI app (`main.py`), `routes/` (drones,
   websocket, health, tiles), `models.py` (Pydantic `DroneStatus`/`DroneEvent`/`ActionResponse`),
-  `drone_registry.py`, `websocket_manager.py`, `audit_log.py`, `settings.py`.
-- `gateway/mullet_control_gateway/adapters/` — `base.py` defines the `DroneAdapter` protocol;
-  `ros2_adapter.py` implements it. Routes talk to the protocol, never to the concrete adapter.
+  `websocket_manager.py`, `settings.py` (env settings, and `GatewayConfig` loaded from `gateway.yaml`:
+  the broadcast rate, staleness and command timeouts, every key required).
+- `gateway/mullet_control_gateway/adapters/` — `ros2_adapter.py` holds `Ros2DroneAdapter`, the one
+  adapter: routes call it directly through `app.state.adapter`. It is built on `messages.py` (pure
+  ROS message → model conversion, `EXPECTED_SCHEMA_VERSION`), `registry.py` (per-drone state and
+  `ExpiringCache` for the side channels) and `ros_runtime.py` (`RosRuntime`: the rclpy node,
+  subscriptions, client cache and spin thread; the only place rclpy objects are made).
 - `frontend/src/features/drones/` — `droneStore.ts` (state), `droneTypes.ts` (wire types),
   `droneUtils.ts` (action availability), `stateMachine.ts` (the four-state drone model and
   the operator's next options).
@@ -67,7 +71,7 @@ outside this webapp.
   `useMapEditor.ts` pointer tools,
   `useHeightHandles.ts` the 3D height knobs and blob ellipsoid overlay, DOM over the map placed with the internal
   `map._camera.transform` because MapLibre projects nothing above the ground publicly). Frameworks
-  are discovered from `/mullet/mission_status` (gateway: `Ros2DroneAdapter._frameworks`) and
+  are discovered from `/mullet/mission_status` (gateway: `messages.mission_from_message`, `Ros2DroneAdapter._frameworks`) and
   ride on each `DroneStatus.missions`; the gateway refuses `start-mission` unless one is
   `READY` or `PAUSED`, and `getActionAvailability` mirrors that gate.
 - `frontend/src/features/missions/` — the builder's logic, all pure and unit-tested:
@@ -124,7 +128,7 @@ Two places couple to `mullet-core` and both fail quietly rather than loudly:
   that is missing here makes `isKnownDroneState()` return false and the operator view render
   "Unknown state" — no error, no log. `droneUtils.ts` and `StateStrip.tsx` key off the
   same labels.
-- `_heartbeat_to_status()` in `ros2_adapter.py` reads every heartbeat field through
+- `heartbeat_to_status()` in `adapters/messages.py` reads every heartbeat field through
   `getattr(heartbeat, name, default)`. A renamed or dropped field silently becomes the
   default instead of raising. The one loud guard is `EXPECTED_SCHEMA_VERSION`: a heartbeat
   with another `schema_version` logs a warning and sets the drone's `last_error`.
@@ -135,7 +139,7 @@ capability flags are authoritative for whether a command will be accepted;
 
 Adding a heartbeat field touches three repos in order: `mullet-interfaces` declares it in the
 `.msg`, `mullet-core` populates it in `buildHeartbeatMessage()` and bumps `schema_version`,
-and this one reads it (`models.py`, `droneTypes.ts`, and whichever component displays it).
+and this one reads it (`adapters/messages.py`, `models.py`, `droneTypes.ts`, and whichever component displays it).
 
 That order is also the request path when the UI needs something the heartbeat does not
 carry, or a command no action exposes: propose it against the IDL in `mullet-interfaces`,
@@ -183,6 +187,4 @@ host-networked containers discovers topics but drops heartbeat samples.
 - TypeScript: strict mode, `type`-only imports for types, `as const` arrays with derived
   union types (see `DRONE_STATES`) so a bad label fails the build rather than at runtime.
   Prefer exhaustive `switch` on those unions over `if` chains with a default.
-- Keep the adapter protocol in `base.py` as the only contract routes depend on. New drone
-  capability means a protocol method plus both implementations, not a route branching on
-  gateway mode.
+- A new drone capability is an `async` method on `Ros2DroneAdapter` plus the route that calls it.

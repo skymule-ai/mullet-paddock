@@ -2,7 +2,7 @@
 // items (click-drag for rectangles and circles, clicks for polygons, a click for a blob); the
 // select tool drags handles. A drag previews on every move and commits once on release, so one
 // drag is one undo step. Double-clicking a vertex removes it; double-clicking a centre deletes
-// the item. ponytail: mouse only; add touch handlers when the builder is used on tablets.
+// the item. Mouse only; add touch handlers when the builder is used on tablets.
 
 import type { Point } from "geojson";
 import type { Map as MapLibreMap, MapMouseEvent, MapSourceDataEvent } from "maplibre-gl";

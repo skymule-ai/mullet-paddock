@@ -81,7 +81,7 @@ const MIN_PIXELS_PER_METRE_SQUARED = 0.01;
  * @returns Pixels in the map container, or `null` behind the camera.
  */
 export function screenPointAt(map: MapLibreMap, lngLat: LngLat, height: number): ScreenPoint | null {
-  // ponytail: MapLibre 6 exposes no projection of points above the ground; `_camera.transform` is
+  // MapLibre 6 exposes no projection of points above the ground; `_camera.transform` is
   // typed but internal. Recheck on a MapLibre upgrade (a knob off its extrusion top shows it).
   const transform = map._camera.transform;
   const elevation = (map.queryTerrainElevation(lngLat) ?? 0) + height;

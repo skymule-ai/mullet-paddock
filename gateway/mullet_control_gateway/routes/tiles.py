@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/tiles", tags=["tiles"])
 USER_AGENT = "mullet-paddock-gateway/0.1 (+https://github.com/skymule-ai/mullet-paddock)"
 FETCH_TIMEOUT_S = 15.0
 PREFETCH_CONCURRENCY = 8
-# ponytail: caps a download at a few square kilometres of site; raise it for larger sites.
+# Caps a download at a few square kilometres of site; raise it for larger sites.
 MAX_PREFETCH_TILES = 5000
 OPENFREEMAP_TILEJSON = "https://tiles.openfreemap.org/planet"
 TERRARIUM_TEMPLATE = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
