@@ -16,6 +16,7 @@ import json
 import logging
 import threading
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -27,6 +28,7 @@ from ..models import (
     LocalizationStatus,
     MissionFramework,
     RecorderStatus,
+    Severity,
     StoredMission,
     TakeoffRequest,
 )
@@ -34,9 +36,11 @@ from ..settings import GatewayConfig, load_config
 from .messages import (
     heartbeat_to_status,
     localization_from_message,
+    mission_change,
     mission_from_message,
     recorder_from_message,
     schema_error,
+    status_changes,
     stored_missions,
 )
 from .registry import DroneRegistryEntry, ExpiringCache
@@ -82,6 +86,8 @@ class Ros2DroneAdapter:
         self._localizations: ExpiringCache[str, LocalizationStatus] = ExpiringCache(
             self._config.localization_stale_after_s
         )
+        # The fleet's event log, oldest first. A drone's events outlive it, since its loss is one.
+        self._events: deque[DroneEvent] = deque(maxlen=self._config.event_history)
         self._ros = RosRuntime()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._loop_thread_id: int | None = None
@@ -125,11 +131,12 @@ class Ros2DroneAdapter:
         self._loop_thread_id = None
 
     def subscribe_status(self, callback: StatusCallback) -> None:
-        """Registers a callback for every pushed status and removal.
+        """Registers a callback for every pushed status, removal and event.
 
         Args:
             callback: Awaited on the loop with a `DroneStatus` (throttled to one per drone per
-                `broadcast_period_s`) or a `DroneRemoved` (once, when a drone goes stale).
+                `broadcast_period_s`), a `DroneRemoved` (once, when a drone goes stale) or a
+                `DroneEvent` (each one, as it is logged).
         """
         self._callbacks.append(callback)
 
@@ -142,7 +149,7 @@ class Ros2DroneAdapter:
             The drones' latest statuses.
         """
         self._ensure_async_runtime()
-        self._remove_stale_drones()
+        await self._sweep_stale()
         return [entry.status for entry in self._registry.values()]
 
     async def get_status(self, drone_id: str) -> DroneStatus:
@@ -158,8 +165,16 @@ class Ros2DroneAdapter:
             KeyError: The drone is unknown or has gone stale.
         """
         self._ensure_async_runtime()
-        self._remove_stale_drones()
+        await self._sweep_stale()
         return self._require_status(drone_id)
+
+    def recent_events(self) -> list[DroneEvent]:
+        """Returns the fleet's event log, for a browser that has just connected.
+
+        Returns:
+            Up to `event_history` events, oldest first.
+        """
+        return list(self._events)
 
     async def list_stored_missions(self, drone_id: str, framework: str) -> list[StoredMission]:
         """Lists the specs a framework has accepted, by calling its advertised ListMissions service.
@@ -385,6 +400,18 @@ class Ros2DroneAdapter:
             accepted=bool(response.success), drone_id=drone_id, action=command, message=str(response.message)
         )
 
+    async def record_command(self, response: ActionResponse) -> None:
+        """Logs an operator command's outcome, so every client's commands reach the event log.
+
+        Args:
+            response: What the command returned; a refusal is logged as a warning.
+        """
+        outcome = "accepted" if response.accepted else "rejected"
+        message = f"{response.action} {outcome}"
+        if response.message and response.message != message:
+            message += f": {response.message}"
+        await self._log(response.drone_id, "info" if response.accepted else "warning", "operator", message)
+
     # --- Command plumbing -----------------------------------------------------------------
 
     async def _send_goal(self, drone_id: str, command: str, type_name: str, **goal_fields: Any) -> ActionResponse:
@@ -522,9 +549,14 @@ class Ros2DroneAdapter:
         Args:
             heartbeat: A `mullet_interfaces/DroneHeartbeat`.
         """
+        entry = self._registry.get(str(getattr(heartbeat, "drone_id", "")).strip())
+        previous = entry.status if entry is not None else None
         status = self._status_from_heartbeat(heartbeat)
-        if status is not None:
-            await self._emit_status_if_due(status)
+        if status is None:
+            return
+        for severity, message in status_changes(previous, status):
+            await self._log(status.id, severity, "drone", message)
+        await self._emit_status_if_due(status)
 
     async def _process_mission_status_on_loop(self, message: Any, now: float | None = None) -> None:
         """Caches one framework's MissionStatus and refreshes the drone's `missions`.
@@ -540,7 +572,10 @@ class Ros2DroneAdapter:
             return
         drone_id, mission = parsed
         now = _now(now)
+        change = mission_change(self._missions.get((drone_id, mission.framework), now), mission)
         self._missions.put((drone_id, mission.framework), mission, now)
+        if change is not None:
+            await self._log(drone_id, change[0], mission.framework, change[1])
         entry = self._registry.get(drone_id)
         if entry is not None:
             entry.status.missions = self._frameworks(drone_id, now)
@@ -559,7 +594,11 @@ class Ros2DroneAdapter:
             return
         drone_id, recorder = parsed
         now = _now(now)
+        previous = self._recorders.get(drone_id, now)
         self._recorders.put(drone_id, recorder, now)
+        if previous is not None and previous.recording != recorder.recording:
+            line = "recording started" if recorder.recording else "recording stopped"
+            await self._log(drone_id, "info", "recorder", line)
         entry = self._registry.get(drone_id)
         if entry is not None:
             entry.status.recorder = self._recorder(drone_id, now)
@@ -703,14 +742,16 @@ class Ros2DroneAdapter:
             self._stale_task = loop.create_task(self._stale_monitor())
 
     async def _stale_monitor(self) -> None:
-        """Every `broadcast_period_s`, removes stale drones and pushes a `DroneRemoved` for each.
-
-        It runs until `shutdown_ros` cancels it.
-        """
+        """Every `broadcast_period_s`, sweeps stale drones. It runs until `shutdown_ros` cancels it."""
         while True:
             await asyncio.sleep(self._config.broadcast_period_s)
-            for removed in self._remove_stale_drones():
-                await self._emit_status(removed)
+            await self._sweep_stale()
+
+    async def _sweep_stale(self) -> None:
+        """Removes stale drones, pushing a `DroneRemoved` and logging the loss for each."""
+        for removed in self._remove_stale_drones():
+            await self._emit(removed)
+            await self._log(removed.drone_id, "warning", "gateway", "heartbeat lost")
 
     def _remove_stale_drones(self, now: float | None = None) -> list[DroneRemoved]:
         """Removes every drone whose last heartbeat is older than `drone_stale_after_s`.
@@ -751,16 +792,29 @@ class Ros2DroneAdapter:
         if now - entry.last_status_broadcast_at < self._config.broadcast_period_s:
             return
         entry.last_status_broadcast_at = now
-        await self._emit_status(entry.status)
+        await self._emit(entry.status)
 
-    async def _emit_status(self, status: DroneStatus | DroneRemoved) -> None:
-        """Awaits every subscriber with `status`, in subscription order.
+    async def _log(self, drone_id: str, severity: Severity, source: str, message: str) -> None:
+        """Appends an event to the fleet's log and pushes it to subscribers.
 
         Args:
-            status: The status or removal to push.
+            drone_id: The drone it concerns.
+            severity: `info`, `warning` or `error`; the log colours the line by it.
+            source: Who it comes from: `operator`, `drone`, `gateway`, `recorder` or a framework.
+            message: The line, for the operator.
+        """
+        event = DroneEvent(drone_id=drone_id, severity=severity, source=source, message=message)
+        self._events.append(event)
+        await self._emit(event)
+
+    async def _emit(self, payload: DroneStatus | DroneRemoved | DroneEvent) -> None:
+        """Awaits every subscriber with `payload`, in subscription order.
+
+        Args:
+            payload: The status, removal or event to push.
         """
         for callback in self._callbacks:
-            await callback(status)
+            await callback(payload)
 
     def _require_status(self, drone_id: str) -> DroneStatus:
         """Returns the registered drone's status.

@@ -115,15 +115,16 @@ describe("the notification pill", () => {
     expect(pillText()).toBeNull();
   });
 
-  it("keeps a dismissed urgent message in the event log", () => {
+  it("keeps a dismissed urgent message in the event log, unless the gateway logs its cause", () => {
     render(<NotificationPill />);
 
-    raise({ level: "urgent", message: "Heartbeat lost: uav_0", droneId: "uav_0" });
+    raise({ level: "urgent", message: "Live link lost" });
+    raise({ level: "urgent", message: "Heartbeat lost: uav_0", unlogged: true });
     raise({ level: "warning", message: "Not logged from here" });
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
 
-    expect(pillText()).toContain("Not logged from here");
-    expect(useDroneStore.getState().events.map((event) => [event.drone_id, event.message, event.severity])).toEqual([["uav_0", "Heartbeat lost: uav_0", "error"]]);
+    expect(pillText()).toContain("Live link lost");
+    expect(useDroneStore.getState().events.map((event) => [event.drone_id, event.message, event.severity])).toEqual([["", "Live link lost", "error"]]);
   });
 });
 
@@ -145,7 +146,8 @@ describe("watching the fleet", () => {
 
     remove();
     expect(messages()).toEqual(["Heartbeat lost: uav_0"]);
-    expect(useDroneStore.getState().events[0]?.drone_id).toBe("uav_0");
+    // The gateway logs the loss itself; the pill only raises it.
+    expect(useDroneStore.getState().events).toEqual([]);
 
     ingest(baseStatus);
     expect(messages()).toEqual([]);
