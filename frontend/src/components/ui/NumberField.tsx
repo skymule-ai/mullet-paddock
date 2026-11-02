@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
 interface NumberFieldProps {
   label: string;
@@ -32,13 +32,16 @@ function clamp(value: number, min = Number.NEGATIVE_INFINITY, max = Number.POSIT
 export function NumberField({ label, value, onChange, min, max, step = 0.1, disabled }: NumberFieldProps) {
   // The text being typed; null follows the value, so a map drag still updates the box.
   const [typed, setTyped] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement | null>(null);
   const parsed = typed === null ? value : parse(typed);
   const invalid = parsed === null || parsed !== clamp(parsed, min, max);
 
   const commit = () => {
     setTyped(null);
-    if (typed === null || parsed === null) return;
-    const next = clamp(parsed, min, max);
+    if (typed === null) return;
+    const next = parsed === null ? value : clamp(parsed, min, max);
+    // React compares number boxes loosely and would leave "040" showing for 40.
+    if (input.current) input.current.value = String(next);
     if (next !== value) onChange(next);
   };
 
@@ -46,8 +49,6 @@ export function NumberField({ label, value, onChange, min, max, step = 0.1, disa
     if (event.key === "Enter") {
       commit();
     } else if (event.key === "Escape") {
-      // Reverting is all Escape does here: the builder's window listener must not deselect too.
-      event.stopPropagation();
       setTyped(null);
     }
   };
@@ -56,6 +57,7 @@ export function NumberField({ label, value, onChange, min, max, step = 0.1, disa
     <label>
       {label}
       <input
+        ref={input}
         type="number"
         value={typed ?? value}
         min={min}
