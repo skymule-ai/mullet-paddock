@@ -72,6 +72,31 @@ export function rotationMatrix(blob: Pick<Blob, "bearing" | "pitch" | "roll">): 
   return matMul(yaw, matMul(pitch, roll));
 }
 
+/** Whether a blob's sigmas and bearing differ from the ellipse it shows on the ground. */
+export function isTilted(blob: Pick<Blob, "pitch" | "roll">): boolean {
+  return blob.pitch !== 0 || blob.roll !== 0;
+}
+
+/**
+ * The blob's horizontal marginal: what a planar mission flies and the 2D map draws. Matches
+ * `covariance[:2, :2]` of `compile_mission` in the ergodic framework's `deploy/mission.py`; keep
+ * the two in step.
+ *
+ * @param blob - The Gaussian.
+ * @returns The footprint's largest and smallest spread, in metres, and the bearing of the largest.
+ */
+export function footprint(blob: Blob): Pick<Blob, "sigmaMajor" | "sigmaMinor" | "bearing"> {
+  // Not only a shortcut: eigenvectors would lose the bearing of a circle and swap minor > major.
+  if (!isTilted(blob)) return { sigmaMajor: blob.sigmaMajor, sigmaMinor: blob.sigmaMinor, bearing: blob.bearing };
+  const rotation = rotationMatrix(blob);
+  const variances = [blob.sigmaMajor ** 2, blob.sigmaMinor ** 2, blob.sigmaVertical ** 2];
+  const covariance = (row: number, column: number) => variances.reduce((sum, variance, axis) => sum + rotation[row][axis] * rotation[column][axis] * variance, 0);
+  const [north, cross, east] = [covariance(0, 0), covariance(0, 1), covariance(1, 1)];
+  const middle = (north + east) / 2;
+  const radius = Math.hypot((north - east) / 2, cross);
+  return { sigmaMajor: Math.sqrt(middle + radius), sigmaMinor: Math.sqrt(middle - radius), bearing: Math.atan2(2 * cross, north - east) / 2 };
+}
+
 export function eulerFromMatrix(matrix: number[][]): Pick<Blob, "bearing" | "pitch" | "roll"> {
   const pitch = Math.asin(Math.min(1, Math.max(-1, matrix[2][0])));
   const cosine = Math.cos(pitch);

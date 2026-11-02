@@ -6,6 +6,7 @@ import {
   axisTip,
   blobAxes,
   eulerFromMatrix,
+  footprint,
   rotateBlob,
   rotationMatrix,
   rotationRing,
@@ -121,5 +122,31 @@ describe("ellipsoid", () => {
     if (delta > Math.PI) delta -= 2 * Math.PI;
     if (delta < -Math.PI) delta += 2 * Math.PI;
     expect(delta).toBeCloseTo(Math.PI / 2);
+  });
+});
+
+describe("footprint", () => {
+  // From _covariance() in the ergodic framework's deploy/mission.py, its top-left 2x2 reduced with
+  // np.linalg.eigh: sigma major, minor, vertical, bearing, pitch, roll (degrees) => major, minor, bearing.
+  const FROM_THE_DRONE: [number, number, number, number, number, number, number, number, number][] = [
+    [3, 1, 1, 0, 40, 0, 2.386335, 1, 0],
+    [3, 1.5, 1, 30, 20, 0, 2.83975, 1.5, 30],
+    [3, 1.5, 1, 30, 0, 25, 3, 1.423637, 30],
+    [4, 2, 3, 65, 35, -20, 3.687668, 2.119113, 59.161563],
+    [3, 3, 6, 0, 90, 0, 6, 3, 0]
+  ];
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+  it.each(FROM_THE_DRONE)("matches the drone for sigmas %d %d %d, bearing %d, pitch %d, roll %d", (sigmaMajor, sigmaMinor, sigmaVertical, bearing, pitch, roll, major, minor, along) => {
+    const result = footprint(blob({ sigmaMajor, sigmaMinor, sigmaVertical, bearing: radians(bearing), pitch: radians(pitch), roll: radians(roll) }));
+    expect(result.sigmaMajor).toBeCloseTo(major, 5);
+    expect(result.sigmaMinor).toBeCloseTo(minor, 5);
+    expect(result.bearing).toBeCloseTo(radians(along), 5);
+  });
+
+  it("leaves an untilted blob exactly as typed, even a circle or a minor above its major", () => {
+    for (const [sigmaMajor, sigmaMinor] of [[3, 1.5], [2, 2], [1, 4]]) {
+      expect(footprint(blob({ sigmaMajor, sigmaMinor, bearing: 0.7, pitch: 0, roll: 0 }))).toEqual({ sigmaMajor, sigmaMinor, bearing: 0.7 });
+    }
   });
 });
