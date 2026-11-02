@@ -136,7 +136,6 @@ POST /api/drones/{drone_id}/land
 POST /api/drones/{drone_id}/return-home
 POST /api/drones/{drone_id}/start-mission    refused unless a framework is READY or PAUSED
 POST /api/drones/{drone_id}/hold
-GET  /api/drones/{drone_id}/events
 GET  /api/drones/{drone_id}/missions         the drone's mission frameworks and their preflight
 POST /api/drones/{drone_id}/missions/{framework}/load   body: {"spec": {...}}
 GET  /api/drones/{drone_id}/missions/{framework}/stored the specs the framework accepted, newest first
@@ -341,7 +340,6 @@ curl -sX POST localhost:8000/api/drones/uav_1/takeoff -H 'content-type: applicat
 curl -s localhost:8000/api/drones/uav_1            # poll: TRANSITION -> HOLD
 curl -sX POST localhost:8000/api/drones/uav_1/return-home
 curl -sX POST localhost:8000/api/drones/uav_1/land
-curl -s localhost:8000/api/drones/uav_1/events
 ```
 
 Things that fail quietly or waste a run:

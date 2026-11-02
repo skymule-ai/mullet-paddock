@@ -5,13 +5,17 @@ import time
 from types import SimpleNamespace
 
 import pytest
+import yaml
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 
 import mullet_control_gateway.main as gateway_main
-from mullet_control_gateway.adapters.ros2_adapter import Ros2DroneAdapter, _stored_missions
+from mullet_control_gateway.adapters.messages import stored_missions
+from mullet_control_gateway.adapters.registry import ExpiringCache
+from mullet_control_gateway.adapters.ros2_adapter import Ros2DroneAdapter
 from mullet_control_gateway.main import create_app
 from mullet_control_gateway.models import ActionResponse
-from mullet_control_gateway.settings import Settings
+from mullet_control_gateway.settings import CONFIG_PATH, Settings, load_config
 
 
 def heartbeat(**overrides):
@@ -156,7 +160,7 @@ async def client(app):
 
 @pytest.fixture
 async def ros2_adapter():
-    adapter = Ros2DroneAdapter(Settings())
+    adapter = Ros2DroneAdapter()
     try:
         yield adapter
     finally:
@@ -246,18 +250,38 @@ async def test_recording_routes_reach_the_recorder(app, client: AsyncClient, mon
 
 
 def test_stored_missions_skip_files_that_are_not_specs():
-    stored = _stored_missions(["b", "bad", "list", "a"], ['{"mission_id": "b"}', "{", "[1]", '{"mission_id": "a"}'])
+    stored = stored_missions(["b", "bad", "list", "a"], ['{"mission_id": "b"}', "{", "[1]", '{"mission_id": "a"}'])
 
     assert [(mission.name, mission.spec["mission_id"]) for mission in stored] == [("b", "b"), ("a", "a")]
 
 
-@pytest.mark.anyio
-async def test_events_endpoint_returns_events(app, client: AsyncClient):
-    app.state.adapter._status_from_heartbeat(heartbeat())
-    response = await client.get("/api/drones/uav_0/events")
+def test_expiring_cache_forgets_quiet_values():
+    cache: ExpiringCache[str, int] = ExpiringCache(ttl_s=2.0)
+    cache.put("a", 1, now=10.0)
+    cache.put("b", 2, now=11.0)
 
-    assert response.status_code == 200
-    assert isinstance(response.json(), list)
+    assert cache.get("a", now=12.0) == 1
+    assert cache.items(now=12.5) == [("b", 2)]
+    assert cache.get("a", now=12.0) is None  # evicted at 12.5, not revived by an earlier clock
+
+
+def test_shipped_config_loads():
+    assert load_config().broadcast_period_s > 0
+
+
+@pytest.mark.parametrize("change", [{"command_timeout_s": None}, {"command_timeout": 3.0}, {"load_timeout_s": 0}])
+def test_config_refuses_missing_unknown_or_non_positive_keys(tmp_path, change):
+    raw = yaml.safe_load(CONFIG_PATH.read_text())
+    for key, value in change.items():
+        if value is None:
+            del raw[key]
+        else:
+            raw[key] = value
+    path = tmp_path / "gateway.yaml"
+    path.write_text(yaml.safe_dump(raw))
+
+    with pytest.raises(ValidationError):
+        load_config(path)
 
 
 # --- ROS 2 adapter ----------------------------------------------------------------------
@@ -426,12 +450,13 @@ async def test_ros2_shutdown_tears_down_runtime_resources(ros2_adapter: Ros2Dron
     spin_thread = FakeRosThread()
     rclpy = FakeRclpy()
 
-    adapter._executor = executor
-    adapter._node = node
-    adapter._spin_thread = spin_thread
-    adapter._heartbeat_subscription = object()
-    adapter._clients["/uav_0/land"] = object()
-    adapter._rclpy = rclpy
+    ros = adapter._ros
+    ros._executor = executor
+    ros._node = node
+    ros._spin_thread = spin_thread
+    ros._subscriptions = [object()]
+    ros._clients["/uav_0/land"] = object()
+    ros._rclpy = rclpy
 
     adapter.shutdown_ros()
     await asyncio.sleep(0)
@@ -444,12 +469,12 @@ async def test_ros2_shutdown_tears_down_runtime_resources(ros2_adapter: Ros2Dron
     assert node.destroy_calls == 1
     assert rclpy.shutdown_calls == 1
     assert adapter._stale_task is None
-    assert adapter._executor is None
-    assert adapter._node is None
-    assert adapter._spin_thread is None
-    assert adapter._heartbeat_subscription is None
-    assert adapter._clients == {}
-    assert adapter._rclpy is None
+    assert ros._executor is None
+    assert ros._node is None
+    assert ros._spin_thread is None
+    assert ros._subscriptions == []
+    assert ros._clients == {}
+    assert ros._rclpy is None
     assert adapter._loop is None
     assert adapter._loop_thread_id is None
 
@@ -463,21 +488,21 @@ async def test_ros2_shutdown_tears_down_runtime_resources(ros2_adapter: Ros2Dron
 
 
 def test_ros2_shutdown_is_idempotent_before_setup():
-    adapter = Ros2DroneAdapter(Settings())
+    adapter = Ros2DroneAdapter()
 
     adapter.shutdown_ros()
     adapter.shutdown_ros()
 
-    assert adapter._executor is None
-    assert adapter._node is None
-    assert adapter._rclpy is None
+    assert adapter._ros._executor is None
+    assert adapter._ros._node is None
+    assert adapter._ros._rclpy is None
 
 
 @pytest.mark.anyio
 async def test_ros2_adapter_lifespan_starts_and_stops(monkeypatch):
     class RecordingRos2Adapter(Ros2DroneAdapter):
         def __init__(self) -> None:
-            super().__init__(Settings())
+            super().__init__()
             self.setup_calls = 0
             self.shutdown_calls = 0
 
@@ -489,7 +514,7 @@ async def test_ros2_adapter_lifespan_starts_and_stops(monkeypatch):
 
     adapter = RecordingRos2Adapter()
     monkeypatch.setattr(gateway_main, "get_settings", lambda: Settings())
-    monkeypatch.setattr(gateway_main, "create_adapter", lambda settings: adapter)
+    monkeypatch.setattr(gateway_main, "Ros2DroneAdapter", lambda _config: adapter)
 
     app = gateway_main.create_app()
     async with app.router.lifespan_context(app):
@@ -617,7 +642,7 @@ async def test_ros2_on_heartbeat_processes_registry_on_asyncio_loop(
 
     def publish_from_background_thread():
         producer_thread_ids.append(threading.get_ident())
-        adapter._on_heartbeat(heartbeat(drone_id="uav_threaded", state_label="HOLD"))
+        adapter._hop(adapter._process_heartbeat_on_loop)(heartbeat(drone_id="uav_threaded", state_label="HOLD"))
 
     monkeypatch.setattr(adapter, "_status_from_heartbeat", recording_status_from_heartbeat)
 
@@ -641,7 +666,7 @@ async def test_ros2_threaded_heartbeats_do_not_race_with_registry_reads(ros2_ada
         try:
             for index in range(100):
                 drone_id = f"uav_{index % 5}"
-                adapter._on_heartbeat(heartbeat(drone_id=drone_id, state_label=f"B{batch}_{index}"))
+                adapter._hop(adapter._process_heartbeat_on_loop)(heartbeat(drone_id=drone_id, state_label=f"B{batch}_{index}"))
         except BaseException as exc:
             worker_errors.append(exc)
 

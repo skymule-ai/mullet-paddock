@@ -20,7 +20,7 @@ export interface BuildingFootprint {
   polygons: LngLat[][][];
 }
 
-// ponytail: tile fragments carry no reliable ids, so a corrected building is recognised by its centre
+// Tile fragments carry no reliable ids, so a corrected building is recognised by its centre
 // staying within this distance. A view that loads only part of it moves the centre and loses the
 // correction; raise this, or key on a stable id, if operators report that.
 const OVERRIDE_MATCH_M = 1;
