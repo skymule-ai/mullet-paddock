@@ -5,12 +5,16 @@ import type { DroneEvent, DroneStatus, GatewayHealth, GatewayMessage } from "./d
 // ~2 minutes of track at the gateway's 5 Hz per-drone broadcast (`broadcast_period_s` in gateway.yaml).
 export const TRAIL_POINTS = 600;
 
+// As many events as the gateway keeps and replays on connect (`event_history` in gateway.yaml).
+export const EVENT_HISTORY = 500;
+
 export type LonLat = [number, number];
 
 interface DroneStoreState {
   drones: Record<string, DroneStatus>;
   // Recent [lon, lat] track per drone, oldest first, for the map.
   trails: Record<string, LonLat[]>;
+  // The event log, oldest first.
   events: DroneEvent[];
   gateway: GatewayHealth | null;
   selectedDroneId: string | null;
@@ -58,7 +62,9 @@ export const useDroneStore = create<DroneStoreState>((set) => ({
         };
       }
       if (message.type === "drone_event") {
-        return { events: [message.data, ...state.events].slice(0, 100) };
+        // A reconnect replays the gateway's backlog, so an event may arrive twice.
+        if (state.events.some((event) => event.id === message.data.id)) return state;
+        return { events: [...state.events, message.data].slice(-EVENT_HISTORY) };
       }
       if (message.type === "drone_removed") {
         const nextDrones = { ...state.drones };

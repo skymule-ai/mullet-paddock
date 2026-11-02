@@ -4,14 +4,14 @@ import os
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, PositiveFloat
+from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt
 
 DEFAULT_TILE_CACHE = Path.home() / ".cache" / "mullet-tiles"
 CONFIG_PATH = Path(__file__).with_name("gateway.yaml")
 
 
 class GatewayConfig(BaseModel):
-    """The gateway's timing, read from `gateway.yaml`, which documents each value.
+    """The gateway's timing and event-log length, read from `gateway.yaml`, which documents each value.
 
     No field has a default, so the numbers live only in the file.
     """
@@ -26,6 +26,7 @@ class GatewayConfig(BaseModel):
     mission_stale_after_s: PositiveFloat
     recorder_stale_after_s: PositiveFloat
     localization_stale_after_s: PositiveFloat
+    event_history: PositiveInt
 
 
 def load_config(path: Path = CONFIG_PATH) -> GatewayConfig:
@@ -47,7 +48,7 @@ class Settings(BaseModel):
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
     # Map tiles downloaded for offline use; see routes/tiles.py.
     tile_cache_dir: Path = DEFAULT_TILE_CACHE
-    config: GatewayConfig = Field(default_factory=load_config)
+    config: GatewayConfig
 
 
 def get_settings() -> Settings:
@@ -56,4 +57,5 @@ def get_settings() -> Settings:
     return Settings(
         cors_origins=origins,
         tile_cache_dir=Path(os.getenv("MULLET_TILE_CACHE", str(DEFAULT_TILE_CACHE))),
+        config=load_config(),
     )

@@ -19,6 +19,8 @@ async def fleet_websocket(websocket: WebSocket) -> None:
         )
         for status in await adapter.list_drones():
             await websocket.send_json(GatewayMessage(type="drone_status", data=status).model_dump(mode="json"))
+        for event in adapter.recent_events():
+            await websocket.send_json(GatewayMessage(type="drone_event", data=event).model_dump(mode="json"))
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:

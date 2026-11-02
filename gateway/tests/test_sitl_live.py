@@ -61,17 +61,21 @@ def square_mission(lat: float, lon: float) -> dict[str, Any]:
         return [lat + north / M_PER_DEG, lon + east / k_lon]
 
     return {
-        "schema": "ergodic/1",
+        "schema": "ergodic/3",
         "mission_id": "paddock-live",
         "command_mode": "velocity",
         "duration_s": 20,
+        "max_altitude_m": 12,
         "vehicle": {
             "radius_m": 0.45, "clearance_m": 0.15, "tracking_allowance_m": 0.2, "max_speed_mps": 1.0,
-            "max_accel_mps2": 3.0, "brake_accel_mps2": 3.0, "reaction_time_s": 0.1,
+            "max_accel_mps2": 3.0, "brake_accel_mps2": 3.0, "reaction_time_s": 0.1, "max_vertical_speed_mps": 0.5,
         },
         "area": [at(-15, -15), at(15, -15), at(15, 15), at(-15, 15)],
         "obstacles": [],
-        "density": [{"mean": at(6, 6), "sigma_major_m": 4, "sigma_minor_m": 2, "bearing_deg": 30, "weight": 1}],
+        "density": [{
+            "mean": [*at(6, 6), 3], "sigma_major_m": 4, "sigma_minor_m": 2, "sigma_vertical_m": 1,
+            "bearing_deg": 30, "pitch_deg": 0, "roll_deg": 0, "weight": 1,
+        }],
     }
 
 

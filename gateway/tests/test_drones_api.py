@@ -10,11 +10,11 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import ValidationError
 
 import mullet_control_gateway.main as gateway_main
-from mullet_control_gateway.adapters.messages import stored_missions
+from mullet_control_gateway.adapters.messages import mission_change, status_changes, stored_missions
 from mullet_control_gateway.adapters.registry import ExpiringCache
 from mullet_control_gateway.adapters.ros2_adapter import Ros2DroneAdapter
 from mullet_control_gateway.main import create_app
-from mullet_control_gateway.models import ActionResponse
+from mullet_control_gateway.models import ActionResponse, DroneStatus, MissionFramework
 from mullet_control_gateway.settings import CONFIG_PATH, Settings, load_config
 
 
@@ -214,6 +214,17 @@ async def test_start_mission_needs_a_ready_framework(app, client: AsyncClient):
 
 
 @pytest.mark.anyio
+async def test_commands_reach_the_event_log(app, client: AsyncClient):
+    app.state.adapter._status_from_heartbeat(heartbeat())
+
+    await command(client, "uav_0", "start-mission")
+
+    event = app.state.adapter.recent_events()[-1]
+    assert (event.drone_id, event.severity, event.source) == ("uav_0", "warning", "operator")
+    assert event.message == "start_mission rejected: No mission framework on this drone is READY; load a mission first"
+
+
+@pytest.mark.anyio
 async def test_stored_missions_need_the_drone_and_its_library(app, client: AsyncClient):
     assert (await client.get("/api/drones/uav_0/missions/ergodic/stored")).status_code == 404
 
@@ -253,6 +264,33 @@ def test_stored_missions_skip_files_that_are_not_specs():
     stored = stored_missions(["b", "bad", "list", "a"], ['{"mission_id": "b"}', "{", "[1]", '{"mission_id": "a"}'])
 
     assert [(mission.name, mission.spec["mission_id"]) for mission in stored] == [("b", "b"), ("a", "a")]
+
+
+def test_status_changes_describe_what_the_operator_follows():
+    def status(**fields):
+        base = {"id": "uav_0", "namespace": "/uav_0", "connected": True, "state": "IDLE", "armed": False,
+                "offboard": False, "local_position_valid": True, "command_stream_active": False}
+        return DroneStatus(**{**base, **fields})
+
+    assert status_changes(None, status()) == [("info", "discovered in IDLE")]
+    assert status_changes(status(), status()) == []
+    assert status_changes(status(), status(state="TRANSITION", active_action="takeoff", armed=True)) == [
+        ("info", "IDLE → TRANSITION (takeoff)"),
+        ("info", "armed"),
+    ]
+    assert status_changes(status(), status(last_error="schema")) == [("error", "schema")]
+    assert status_changes(status(last_error="schema"), status(last_error="schema")) == []
+
+
+def test_mission_change_reports_state_changes_and_faults():
+    def mission(state, **fields):
+        return MissionFramework(framework="ergodic", spec_schema="ergodic/3", load_service_path="/load",
+                                state=state, **fields)
+
+    assert mission_change(None, mission("SELF_TEST")) == ("info", "SELF_TEST")
+    assert mission_change(mission("READY"), mission("READY")) is None
+    assert mission_change(mission("PREPARING"), mission("READY", mission_id="m1")) == ("info", "PREPARING → READY (m1)")
+    assert mission_change(mission("RUNNING"), mission("FAULT", detail="NaN")) == ("error", "RUNNING → FAULT: NaN")
 
 
 def test_expiring_cache_forgets_quiet_values():
@@ -513,7 +551,7 @@ async def test_ros2_adapter_lifespan_starts_and_stops(monkeypatch):
             self.shutdown_calls += 1
 
     adapter = RecordingRos2Adapter()
-    monkeypatch.setattr(gateway_main, "get_settings", lambda: Settings())
+    monkeypatch.setattr(gateway_main, "get_settings", lambda: Settings(config=load_config()))
     monkeypatch.setattr(gateway_main, "Ros2DroneAdapter", lambda _config: adapter)
 
     app = gateway_main.create_app()
@@ -693,3 +731,23 @@ async def test_ros2_threaded_heartbeats_do_not_race_with_registry_reads(ros2_ada
 
     assert worker_errors == []
     assert set(statuses) == expected_ids
+
+
+@pytest.mark.anyio
+async def test_ros2_heartbeats_and_staleness_reach_the_event_log(ros2_adapter: Ros2DroneAdapter):
+    adapter = ros2_adapter
+    pushed = []
+
+    async def collect(payload):
+        pushed.append(payload)
+
+    adapter.subscribe_status(collect)
+    await adapter._process_heartbeat_on_loop(heartbeat(drone_id="uav_7"))
+    await adapter._process_heartbeat_on_loop(heartbeat(drone_id="uav_7", state_label="HOLD"))
+    adapter._registry["uav_7"].last_seen_at = time.monotonic() - 2.0
+    await adapter.list_drones()
+
+    lines = [(event.source, event.message) for event in adapter.recent_events()]
+    assert lines == [("drone", "discovered in IDLE"), ("drone", "IDLE → HOLD"), ("gateway", "heartbeat lost")]
+    # The REST sweep pushes the removal too, so a browser hears the drone went away.
+    assert any(getattr(payload, "reason", None) == "Heartbeat stale" for payload in pushed)
