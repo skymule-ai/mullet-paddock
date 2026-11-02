@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DroneMap } from "../components/map/DroneMap";
 import { useDroneStore } from "../features/drones/droneStore";
 import type { DroneStatus } from "../features/drones/droneTypes";
+import { DRONE } from "../features/missions/mapTheme";
 import { baseStatus } from "./fixtures";
 
 // jsdom has no WebGL, so maplibre is replaced by a recorder of what the map was asked to draw.
@@ -35,7 +36,7 @@ const fake = vi.hoisted(() => {
     on() {}
     once() {}
     getBearing() {
-      return 0;
+      return fake.bearing;
     }
     addSource() {}
     addLayer() {}
@@ -45,7 +46,7 @@ const fake = vi.hoisted(() => {
     }
     remove() {}
     getSource() {
-      return { setData: (data: { features: unknown[] }) => fake.trails.push(data) };
+      return { setData: (data: { features: { properties: { color: string } }[] }) => fake.trails.push(data) };
     }
   }
   class FakeBounds {
@@ -55,7 +56,8 @@ const fake = vi.hoisted(() => {
   }
   return {
     markers: [] as FakeMarker[],
-    trails: [] as { features: unknown[] }[],
+    trails: [] as { features: { properties: { color: string } }[] }[],
+    bearing: 0,
     FakeMap,
     FakeMarker,
     FakeBounds
@@ -92,6 +94,7 @@ describe("drone map", () => {
     frames.length = 0;
     fake.markers.length = 0;
     fake.trails.length = 0;
+    fake.bearing = 0;
     useDroneStore.setState({ drones: {}, trails: {}, selectedDroneId: null });
   });
 
@@ -120,6 +123,41 @@ describe("drone map", () => {
     act(() => useDroneStore.getState().ingestMessage({ type: "drone_removed", data: { drone_id: "uav_0", reason: "Heartbeat stale" } }));
     flush();
     expect(liveMarkers()).toHaveLength(0);
+  });
+
+  it("colours each arrow like its trail, and raises the selected drone's trail above the others", () => {
+    render(<DroneMap />);
+    for (const id of ["uav_0", "uav_1"]) {
+      ingest({ ...baseStatus, id, lon: 8.546 });
+      ingest({ ...baseStatus, id, lon: 8.547 });
+    }
+    const colorOf = (index: number) => liveMarkers()[index]!.element.style.getPropertyValue("--drone-color");
+    const lastTrails = () => fake.trails[fake.trails.length - 1]!.features.map((trail) => trail.properties.color);
+
+    // uav_0 was selected on arrival, so its trail is drawn last.
+    expect(colorOf(0)).toBe(DRONE.selected);
+    expect(colorOf(1)).toBe(DRONE.idle);
+    expect(lastTrails()).toEqual([DRONE.idle, DRONE.selected]);
+
+    act(() => {
+      fireEvent.click(liveMarkers()[1]!.element);
+    });
+    flush();
+
+    expect(colorOf(0)).toBe(DRONE.idle);
+    expect(colorOf(1)).toBe(DRONE.selected);
+    expect(lastTrails()).toEqual([DRONE.idle, DRONE.selected]);
+    const geometry = (fake.trails[fake.trails.length - 1]!.features[1] as unknown as { geometry: { coordinates: number[][] } }).geometry;
+    expect(geometry.coordinates).toEqual(useDroneStore.getState().trails.uav_1);
+  });
+
+  it("keeps the arrow on the drone's heading when the map is rotated", () => {
+    fake.bearing = 30;
+    render(<DroneMap />);
+
+    ingest({ ...baseStatus, yaw: Math.PI / 2 });
+
+    expect(liveMarkers()[0]?.element.querySelector<HTMLElement>(".drone-marker-arrow")?.style.transform).toBe("rotate(60deg)");
   });
 
   it("selects a drone from its marker", () => {

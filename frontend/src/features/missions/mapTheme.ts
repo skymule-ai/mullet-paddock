@@ -30,7 +30,8 @@ export const MISSION = {
 /** Blob colours by position, clear of the area blue, the obstacle red and the fly-over amber. */
 export const BLOB_COLORS = ["#a78bfa", "#2dd4bf", "#f472b6", "#a3e635", "#22d3ee", "#e879f9", "#818cf8", "#4ade80", "#fb7185", "#38bdf8"] as const;
 
-export const DRONE_COLORS = ["#60a5fa", "#f472b6", "#4ade80", "#fb923c", "#a78bfa", "#22d3ee"] as const;
+/** A drone's arrow and trail: identity comes from its label, so colour only marks the selected one. */
+export const DRONE = { idle: "#a1a1aa", selected: "#ffffff" } as const;
 
 /** The 3D gizmo's world axes, in the usual north-red, east-green, up-blue. */
 export const GIZMO = { north: "#f87171", east: "#4ade80", up: "#60a5fa", tip: "#ffffff" } as const;

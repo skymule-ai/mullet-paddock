@@ -6,13 +6,13 @@ import { useEffect, useRef } from "react";
 import { useDroneStore } from "../../features/drones/droneStore";
 import type { DroneStatus } from "../../features/drones/droneTypes";
 import { formatDms } from "../../features/drones/droneUtils";
-import { DRONE_COLORS } from "../../features/missions/mapTheme";
+import { DRONE } from "../../features/missions/mapTheme";
 import { mapStyle } from "../../features/missions/mapStyle";
 import { cardClearance } from "./cardClearance";
 
 const TRAIL_LAYER = "drone-trails";
-// Navigation pointer, tip up (north); each marker rotates it by the drone's heading.
-const ARROW_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2 L20 21 L12 16.5 L4 21 Z" /></svg>';
+// Plain arrowhead, tip up (north); each marker rotates it by the drone's heading.
+const ARROW_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 3 L19 21 L5 21 Z" /></svg>';
 
 type PositionedDrone = DroneStatus & { lat: number; lon: number };
 
@@ -23,13 +23,6 @@ interface DroneMarker {
   label: HTMLElement;
 }
 
-// Stable per drone id, so a drone keeps its colour when others join or leave.
-export function droneColor(id: string): string {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  return DRONE_COLORS[Math.abs(hash) % DRONE_COLORS.length];
-}
-
 function hasPosition(drone: DroneStatus): drone is PositionedDrone {
   return drone.global_position_valid && drone.lat !== null && drone.lon !== null;
 }
@@ -38,7 +31,6 @@ function createDroneMarker(id: string, onSelect: () => void): DroneMarker {
   const element = document.createElement("button");
   element.type = "button";
   element.className = "drone-marker";
-  element.style.setProperty("--drone-color", droneColor(id));
   element.setAttribute("aria-label", `Select ${id}`);
   const arrow = document.createElement("span");
   arrow.className = "drone-marker-arrow";
@@ -110,14 +102,17 @@ export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) 
         entry.label.textContent = drone.id === selectedDroneId ? `${drone.id} | ${formatDms(drone.lat, drone.lon)}` : drone.id;
         entry.arrow.style.transform = `rotate(${((drone.yaw ?? 0) * 180) / Math.PI - map.getBearing()}deg)`;
         entry.element.classList.toggle("drone-marker-selected", drone.id === selectedDroneId);
+        entry.element.style.setProperty("--drone-color", drone.id === selectedDroneId ? DRONE.selected : DRONE.idle);
       }
       map.getSource<GeoJSONSource>(TRAIL_LAYER)?.setData({
         type: "FeatureCollection",
         features: Object.entries(trails)
           .filter(([, trail]) => trail.length > 1)
+          // Features draw in order: the selected trail goes last, above the others.
+          .sort(([a], [b]) => Number(a === selectedDroneId) - Number(b === selectedDroneId))
           .map(([id, trail]) => ({
             type: "Feature",
-            properties: { color: droneColor(id) },
+            properties: { color: id === selectedDroneId ? DRONE.selected : DRONE.idle },
             geometry: { type: "LineString", coordinates: trail }
           }))
       });
@@ -136,12 +131,20 @@ export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) 
     // The style, not every tile: on a slow field link the builder must not wait for the basemap.
     map.once("style.load", () => {
       map.addSource(TRAIL_LAYER, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      // A dark edge under the line, as on the arrows: without it gray vanishes over satellite pavement.
+      map.addLayer({
+        id: `${TRAIL_LAYER}-edge`,
+        type: "line",
+        source: TRAIL_LAYER,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": "#000000", "line-width": 4, "line-opacity": 0.6 }
+      });
       map.addLayer({
         id: TRAIL_LAYER,
         type: "line",
         source: TRAIL_LAYER,
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ["get", "color"], "line-width": 3, "line-opacity": 0.75 }
+        paint: { "line-color": ["get", "color"], "line-width": 2 }
       });
       schedule();
       onReadyRef.current?.(map);
