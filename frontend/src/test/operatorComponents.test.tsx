@@ -296,12 +296,12 @@ describe("operator UI components", () => {
       expect(within(screen.getByRole("region", { name: "Event Log" })).getByText("Takeoff complete")).toBeTruthy();
     });
 
-    it("gates telemetry-dependent surfaces for a disconnected drone", () => {
+    it("gates telemetry-dependent surfaces for a disconnected drone, but keeps its log", () => {
       flyWith({ ...baseStatus, connected: false });
 
       expect(screen.queryByRole("region", { name: "Commands" })).toBeNull();
       expect(screen.queryByRole("region", { name: "Drone state machine" })).toBeNull();
-      expect(screen.queryByText("Takeoff complete")).toBeNull();
+      expect(within(screen.getByRole("region", { name: "Event Log" })).getByText("Takeoff complete")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Connect selected drone" })).toBeTruthy();
     });
 
@@ -335,7 +335,8 @@ describe("operator UI components", () => {
       fireEvent.click(screen.getByRole("button", { name: /Return home/i }));
 
       expect((await screen.findByRole("status")).textContent).toContain("uav_0: land rejected: not airborne");
-      expect(useDroneStore.getState().events[0]?.message).toBe("land rejected: not airborne");
+      // The gateway logs the rejection; the page does not log it a second time.
+      expect(useDroneStore.getState().events).toEqual([]);
     });
 
     it("shows fleet-wide events beside the selected drone's, and not another drone's", () => {
@@ -349,6 +350,15 @@ describe("operator UI components", () => {
       const log = within(screen.getByRole("region", { name: "Event Log" }));
       expect(log.getByText("Gateway offline")).toBeTruthy();
       expect(log.queryByText("Other drone")).toBeNull();
+    });
+
+    it("writes each event as one line: time, drone, source, message", () => {
+      useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0", events: [{ ...baseEvent, severity: "warning" }] });
+      render(<FlyPage logOpen />);
+
+      const line = within(screen.getByRole("region", { name: "Event Log" })).getByRole("listitem");
+      expect(line.textContent).toBe("10:00:00Zuav_0gatewayTakeoff complete");
+      expect(line.dataset.severity).toBe("warning");
     });
 
     it("hides the event log when it is toggled off", () => {

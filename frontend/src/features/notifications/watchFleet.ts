@@ -13,8 +13,9 @@ export function watchFleet(): () => void {
   return useDroneStore.subscribe(({ drones }, { drones: previous }) => {
     if (drones === previous) return;
     // The gateway removes a drone once its heartbeat goes stale, so gone is how a lost one looks.
+    // It also logs the loss, so the pill raises it without logging it again.
     for (const [id, drone] of Object.entries(previous)) {
-      if (drone.connected && !drones[id]) notify({ key: heartbeatKey(id), level: "urgent", message: `Heartbeat lost: ${id}`, droneId: id });
+      if (drone.connected && !drones[id]) notify({ key: heartbeatKey(id), level: "urgent", message: `Heartbeat lost: ${id}`, unlogged: true });
     }
     for (const drone of Object.values(drones)) {
       const before = previous[drone.id];

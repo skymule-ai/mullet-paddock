@@ -1,4 +1,5 @@
-"""Pure conversions from the ROS 2 messages the gateway reads to its Pydantic models.
+"""Pure conversions from the ROS 2 messages the gateway reads to its Pydantic models, and the
+event-log lines a change between two of those models produces.
 
 Nothing here holds state, touches rclpy, or imports a ROS package, so the unit tests can feed these
 functions `SimpleNamespace` stand-ins for messages.
@@ -16,7 +17,7 @@ import json
 import logging
 from typing import Any
 
-from ..models import DroneStatus, LocalizationStatus, MissionFramework, RecorderStatus, StoredMission
+from ..models import DroneStatus, LocalizationStatus, MissionFramework, RecorderStatus, Severity, StoredMission
 
 # The DroneHeartbeat schema this gateway reads. mullet_core bumps it on any .msg change, and
 # fields read through getattr() would otherwise go silently empty.
@@ -227,3 +228,51 @@ def stored_missions(names: list[str], specs_json: list[str]) -> list[StoredMissi
         if isinstance(spec, dict):
             stored.append(StoredMission(name=str(name), spec=spec))
     return stored
+
+
+def status_changes(previous: DroneStatus | None, status: DroneStatus) -> list[tuple[Severity, str]]:
+    """Lists what changed between two statuses of one drone, as event-log lines.
+
+    Args:
+        previous: The drone's status before this heartbeat, or None if it was just discovered.
+        status: The status this heartbeat produced.
+
+    Returns:
+        `(severity, message)` pairs, empty when nothing the operator follows has changed.
+    """
+    if previous is None:
+        changes: list[tuple[Severity, str]] = [("info", f"discovered in {status.state}")]
+        if status.last_error:
+            changes.append(("error", status.last_error))
+        return changes
+    changes = []
+    if status.state != previous.state:
+        action = f" ({status.active_action})" if status.active_action else ""
+        changes.append(("info", f"{previous.state} → {status.state}{action}"))
+    if status.armed != previous.armed:
+        changes.append(("info", "armed" if status.armed else "disarmed"))
+    if status.px4_nav_state != previous.px4_nav_state:
+        changes.append(("info", f"PX4 nav {previous.px4_nav_state} → {status.px4_nav_state}"))
+    if status.last_error and status.last_error != previous.last_error:
+        changes.append(("error", status.last_error))
+    return changes
+
+
+def mission_change(previous: MissionFramework | None, mission: MissionFramework) -> tuple[Severity, str] | None:
+    """Describes a mission framework's state change as an event-log line.
+
+    Args:
+        previous: The framework's last status, or None if it was not advertised (or had gone quiet).
+        mission: Its status just received.
+
+    Returns:
+        `(severity, message)`, with `error` for FAULT, or None if the state has not changed.
+    """
+    if previous is not None and previous.state == mission.state:
+        return None
+    message = mission.state if previous is None else f"{previous.state} → {mission.state}"
+    if mission.mission_id:
+        message += f" ({mission.mission_id})"
+    if mission.detail:
+        message += f": {mission.detail}"
+    return ("error" if mission.state == "FAULT" else "info"), message

@@ -1,5 +1,5 @@
-# The gateway's timing, in seconds. Every key is required: a missing, misspelled or
-# non-positive value stops the gateway at startup (settings.GatewayConfig).
+# The gateway's timing, in seconds, and the event log's length. Every key is required: a missing,
+# misspelled or non-positive value stops the gateway at startup (settings.GatewayConfig).
 
 # A drone's status is pushed to subscribers at most once per period. The stale sweep runs at the
 # same period. TRAIL_POINTS in frontend/src/features/drones/droneStore.ts assumes 0.2 (5 Hz).
@@ -20,3 +20,7 @@ mission_stale_after_s: 2.0
 recorder_stale_after_s: 3.0
 # mullet_core publishes LocalizationStatus at 1 Hz; silent for this long, it is gone.
 localization_stale_after_s: 3.0
+
+# Events (commands, state changes, drones found and lost) the gateway keeps for the whole fleet
+# and replays to a browser that connects. The frontend keeps as many (droneStore.ts).
+event_history: 500

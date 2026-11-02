@@ -16,7 +16,8 @@ const TAKEOFF_ALTITUDE_M = 2.0;
 
 /**
  * The operator's cards over the map: the fleet, the selected drone with its commands, and its
- * position and events. State and commands appear only while the drone is connected.
+ * position and the event log. State and commands appear only while the drone is connected; the
+ * log stays, since a lost drone is when it matters.
  *
  * @param props.logOpen - Whether the event log is showing.
  */
@@ -31,32 +32,26 @@ export function FlyPage({ logOpen }: { logOpen: boolean }) {
   const selectedDrone = selectedDroneId ? drones[selectedDroneId] ?? null : null;
   const isConnected = Boolean(selectedDrone?.connected);
 
-  function note(droneId: string, severity: "info" | "warning", message: string) {
-    if (severity === "warning") notify({ level: "warning", message: `${droneId}: ${message}` });
-    ingestMessage({
-      type: "drone_event",
-      data: { id: `gateway-${Date.now()}`, drone_id: droneId, timestamp: new Date().toISOString(), severity, source: "gateway", message }
-    });
-  }
-
-  // A rejected command would otherwise vanish silently; show it on the pill and on the event log,
-  // which may be hidden. An accepted recording command is logged too: its message says where the
-  // run was saved.
-  async function runAction(droneId: string, action: () => Promise<ActionResponse>, announce = false) {
+  // The gateway logs every command's outcome. A rejection also goes on the pill, since the log
+  // may be hidden; a command that never reached the gateway is logged here, as only we know of it.
+  async function runAction(droneId: string, action: () => Promise<ActionResponse>) {
     try {
       const response = await action();
-      if (!response.accepted) note(droneId, "warning", `${response.action} rejected: ${response.message}`);
-      else if (announce) note(droneId, "info", response.message);
+      if (!response.accepted) notify({ level: "warning", message: `${droneId}: ${response.action} rejected: ${response.message}` });
     } catch (error) {
-      note(droneId, "warning", `Gateway unreachable: ${error instanceof Error ? error.message : String(error)}`);
+      const message = `Gateway unreachable: ${error instanceof Error ? error.message : String(error)}`;
+      notify({ level: "warning", message: `${droneId}: ${message}` });
+      ingestMessage({
+        type: "drone_event",
+        data: { id: `paddock-${Date.now()}`, drone_id: droneId, timestamp: new Date().toISOString(), severity: "warning", source: "paddock", message }
+      });
     }
   }
 
   function onCommand(command: DroneCommand) {
     if (!selectedDrone) return;
     const takeoff = command === "takeoff" ? { altitude_m: TAKEOFF_ALTITUDE_M } : undefined;
-    const recording = command === "start_recording" || command === "stop_recording";
-    return runAction(selectedDrone.id, () => gatewayClient.command(selectedDrone.id, command, takeoff), recording);
+    return runAction(selectedDrone.id, () => gatewayClient.command(selectedDrone.id, command, takeoff));
   }
 
   return (
@@ -80,7 +75,7 @@ export function FlyPage({ logOpen }: { logOpen: boolean }) {
       <div className="fly-right">
         <PositionCard status={selectedDrone} />
         {isConnected && selectedDrone && <MissionCard status={selectedDrone} />}
-        {logOpen && isConnected && <EventLog events={events} selectedDroneId={selectedDroneId} />}
+        {logOpen && <EventLog events={events} selectedDroneId={selectedDroneId} />}
       </div>
     </div>
   );

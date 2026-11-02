@@ -44,6 +44,17 @@ describe("drone store", () => {
     expect(useDroneStore.getState().selectedDroneId).toBeNull();
   });
 
+  it("keeps events oldest first and ignores one replayed on reconnect", () => {
+    const event = { id: "e1", drone_id: "uav_0", timestamp: "2026-05-28T10:00:00.000Z", severity: "info" as const, source: "drone", message: "IDLE → HOLD" };
+    const ingestEvent = (data: typeof event) => useDroneStore.getState().ingestMessage({ type: "drone_event", data });
+
+    ingestEvent(event);
+    ingestEvent({ ...event, id: "e2", message: "armed" });
+    ingestEvent(event);
+
+    expect(useDroneStore.getState().events.map((logged) => logged.id)).toEqual(["e1", "e2"]);
+  });
+
   it("records a trail of distinct global positions only", () => {
     ingest(baseStatus);
     ingest(baseStatus);

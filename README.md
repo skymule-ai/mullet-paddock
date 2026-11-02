@@ -157,6 +157,11 @@ WS /ws/drones
 WS /ws/drones/{drone_id}
 ```
 
+On connect, `/ws/drones` sends the gateway status, every drone's status, then the event log
+(`event_history` in `gateway.yaml`, oldest first). Events cover every command's outcome,
+whichever client sent it, plus state, arming and PX4 nav changes, mission framework states,
+recording on/off, and drones found and lost.
+
 WebSocket messages use an envelope:
 
 ```ts
