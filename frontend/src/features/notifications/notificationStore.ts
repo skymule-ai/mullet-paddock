@@ -22,8 +22,8 @@ interface NotifyOptions {
   message: string;
   /** Raising the same key again updates that message instead of adding another. */
   key?: string;
-  /** Which drone an urgent message is logged against; fleet-wide when left out. */
-  droneId?: string;
+  /** Leave an urgent message out of the event log, because the gateway already logs its cause. */
+  unlogged?: boolean;
 }
 
 /** Oldest first. */
@@ -34,18 +34,18 @@ let nextId = 1;
 /**
  * Raises a message. An urgent one also goes to the event log, so dismissing it loses nothing.
  *
- * @param options - Level, message, and the optional key and drone.
+ * @param options - Level, message, the optional key, and whether to keep it out of the log.
  */
-export function notify({ level, message, key, droneId }: NotifyOptions): void {
+export function notify({ level, message, key, unlogged = false }: NotifyOptions): void {
   const { items } = useNotificationStore.getState();
   const current = key === undefined ? undefined : items.find((item) => item.key === key);
   if (current?.level === level && current.message === message) return;
   const id = nextId++;
   useNotificationStore.setState({ items: [...items.filter((item) => item !== current), { id, level, message, ...(key === undefined ? {} : { key }) }] });
-  if (level === "urgent") {
+  if (level === "urgent" && !unlogged) {
     useDroneStore.getState().ingestMessage({
       type: "drone_event",
-      data: { id: `notification-${id}`, drone_id: droneId ?? "", timestamp: new Date().toISOString(), severity: "error", source: "paddock", message }
+      data: { id: `notification-${id}`, drone_id: "", timestamp: new Date().toISOString(), severity: "error", source: "paddock", message }
     });
   }
 }

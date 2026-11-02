@@ -31,12 +31,17 @@ outside this webapp.
 - `gateway/mullet_control_gateway/` — FastAPI app (`main.py`), `routes/` (drones,
   websocket, health, tiles), `models.py` (Pydantic `DroneStatus`/`DroneEvent`/`ActionResponse`),
   `websocket_manager.py`, `settings.py` (env settings, and `GatewayConfig` loaded from `gateway.yaml`:
-  the broadcast rate, staleness and command timeouts, every key required).
+  the broadcast rate, staleness, command timeouts and event-log length, every key required).
 - `gateway/mullet_control_gateway/adapters/` — `ros2_adapter.py` holds `Ros2DroneAdapter`, the one
   adapter: routes call it directly through `app.state.adapter`. It is built on `messages.py` (pure
   ROS message → model conversion, `EXPECTED_SCHEMA_VERSION`), `registry.py` (per-drone state and
   `ExpiringCache` for the side channels) and `ros_runtime.py` (`RosRuntime`: the rclpy node,
   subscriptions, client cache and spin thread; the only place rclpy objects are made).
+  The adapter also keeps the fleet's event log (`_log`, `recent_events`): every command's outcome
+  (`routes/drones.py` `run_command`, whoever sent it), state, arming and PX4 nav changes
+  (`messages.status_changes`), mission framework states (`messages.mission_change`), recording
+  on/off, and drones found and lost. Each event goes out as `drone_event`, and `/ws/drones` replays
+  the log to a browser that connects.
 - `frontend/src/features/drones/` — `droneStore.ts` (state), `droneTypes.ts` (wire types),
   `droneUtils.ts` (action availability), `stateMachine.ts` (the four-state drone model and
   the operator's next options).
@@ -45,9 +50,9 @@ outside this webapp.
   gateway and link state), `MapTools.tsx` and `NotificationPill.tsx` surround it. Pages float their
   cards over the map and let the gaps through to it (`pointer-events`).
   `features/drones/useGatewayLink.ts` feeds the store.
-- `frontend/src/features/notifications/` — `notify({ level, message, key? })` raises a message on
+- `frontend/src/features/notifications/` — `notify({ level, message, key?, unlogged? })` raises a message on
   the pill from anywhere, inside or outside React; a keyed one stays until
-  `clearNotification(key)`. `watchFleet.ts` raises what the fleet does, on changes only, so
+  `clearNotification(key)`. An urgent one is also logged, unless the gateway already logs its cause. `watchFleet.ts` raises what the fleet does, on changes only, so
   telemetry neither renders anything nor re-raises a dismissed message.
 - `frontend/src/components/ui/` — shared primitives: `Card`, `IconButton`, `NumberField`.
 - `frontend/src/components/fly/` — the operator page. `FlyPage.tsx` composes the cards and sends
@@ -56,6 +61,9 @@ outside this webapp.
   and the Record toggle. It sticks to the bottom of its column so Land is always reachable, writes
   reasons above the buttons so they never move a button, and takes both those reasons and the
   highlighted next command from `stateMachine.ts`. `PressHoldButton.tsx` guards Disconnect.
+  `EventLog.tsx` prints the gateway's event log as terminal lines (time, drone, source, message),
+  newest at the bottom, following new lines until the operator scrolls up; it stays open while the
+  drone is disconnected.
 - `frontend/src/components/map/DroneMap.tsx` — the MapLibre fleet map. It subscribes to the
   zustand store imperatively and redraws markers and trails in one `requestAnimationFrame`, so telemetry never re-renders React. maplibre-gl 6
   locates its web worker from its own bundle URL, which Vite's bundling breaks: `main.tsx`
