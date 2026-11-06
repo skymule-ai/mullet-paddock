@@ -1,4 +1,4 @@
-.PHONY: install dev ros2-dev ros2-down sim-dev sim-down frontend-dev test test-sitl lint build
+.PHONY: install dev dev-open ros2-dev ros2-down sim-dev sim-down frontend-dev test test-sitl lint build
 
 # Development runs against the sibling mullet-sim flies real PX4 SITL drones with mullet_core, headless.
 MULLET_SITL_DIR ?= ../mullet-sim
@@ -27,8 +27,14 @@ sim-down:
 	$(MULLET_SITL_DIR)/stop.sh
 
 # Gateway (ros2-dev) and vite together in one terminal; Ctrl-C stops both.
+# Once both answer, dev-open prints the UI link and opens it (NO_OPEN=1 to skip the browser).
 dev:
-	$(MAKE) -j2 ros2-dev frontend-dev
+	$(MAKE) -j3 ros2-dev frontend-dev dev-open
+
+dev-open:
+	@until curl -sf localhost:8000/api/health >/dev/null && curl -sf localhost:5173 >/dev/null; do sleep 1; done; \
+	  echo; echo "  Paddock UI ready: http://localhost:5173"; echo; \
+	  [ -n "$(NO_OPEN)" ] || xdg-open http://localhost:5173 >/dev/null 2>&1 || true
 
 frontend-dev:
 	cd frontend && npm run dev

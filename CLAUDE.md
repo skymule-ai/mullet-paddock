@@ -169,7 +169,7 @@ make sim-dev          # ../mullet-sim headless (PX4 + mullet_core), then ros2-de
 make sim-down         # gateway and simulator down
 make ros2-dev         # gateway only, docker compose (needs .env.ros2), e.g. against the X500
 make frontend-dev     # vite on :5173
-make dev              # ros2-dev and frontend-dev together, one terminal
+make dev              # ros2-dev and frontend-dev together, one terminal; opens the UI when up
 ```
 
 Focused runs:
