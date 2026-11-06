@@ -38,7 +38,8 @@ make frontend-dev     # another terminal
 ```
 
 Against a real drone, set `ROS_DOMAIN_ID` in `.env.ros2` to its domain and run `make ros2-dev`, or `make dev`
-for the gateway and the frontend together in one terminal.
+for the gateway and the frontend together in one terminal; once both answer it prints the UI link
+and opens it in the default browser (`make dev NO_OPEN=1` only prints it).
 
 If `gateway/vendor/mullet_interfaces` already exists, update it before rebuilding:
 
