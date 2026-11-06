@@ -1,4 +1,4 @@
-.PHONY: install ros2-dev ros2-down sim-dev sim-down frontend-dev test test-sitl lint build
+.PHONY: install dev ros2-dev ros2-down sim-dev sim-down frontend-dev test test-sitl lint build
 
 # Development runs against the sibling mullet-sim flies real PX4 SITL drones with mullet_core, headless.
 MULLET_SITL_DIR ?= ../mullet-sim
@@ -25,6 +25,10 @@ sim-dev:
 sim-down:
 	-docker compose --env-file .env.ros2 -f docker/docker-compose.ros2.yaml down
 	$(MULLET_SITL_DIR)/stop.sh
+
+# Gateway (ros2-dev) and vite together in one terminal; Ctrl-C stops both.
+dev:
+	$(MAKE) -j2 ros2-dev frontend-dev
 
 frontend-dev:
 	cd frontend && npm run dev
