@@ -37,7 +37,8 @@ make sim-dev          # headless SITL fleet with mullet_core, then the ROS 2 gat
 make frontend-dev     # another terminal
 ```
 
-Against a real drone, set `ROS_DOMAIN_ID` in `.env.ros2` to its domain and run `make ros2-dev`.
+Against a real drone, set `ROS_DOMAIN_ID` in `.env.ros2` to its domain and run `make ros2-dev`, or `make dev`
+for the gateway and the frontend together in one terminal.
 
 If `gateway/vendor/mullet_interfaces` already exists, update it before rebuilding:
 
