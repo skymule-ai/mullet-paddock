@@ -37,7 +37,8 @@ make sim-dev          # headless SITL fleet with mullet_core, then the ROS 2 gat
 make frontend-dev     # another terminal
 ```
 
-Against a real drone, set `ROS_DOMAIN_ID` in `.env.ros2` to its domain and run `make ros2-dev`, or `make dev`
+Against the real fleet, set `ROS_DOMAIN_ID=0` in `.env.ros2` (every mullet drone is on domain 0; the
+simulator stays on 42, so simulated and real drones never mix) and run `make ros2-dev`, or `make dev`
 for the gateway and the frontend together in one terminal; once both answer it prints the UI link
 and opens it in the default browser (`make dev NO_OPEN=1` only prints it).
 
@@ -181,7 +182,7 @@ hold), on the paths each heartbeat advertises. A command returns as soon as `mul
 accepts or rejects it; progress arrives through the heartbeat. ROS imports are lazy, so the
 unit tests (`make test`) need no ROS.
 
-For ROS 2 Docker development, `make ros2-dev` builds a Jazzy-based gateway image (the whole MULLET stack is ROS 2 Jazzy), runs it with host networking, copies the local `gateway/vendor/mullet_interfaces` checkout into the image, builds only that shared interface package, installs the gateway into a venv that sees the system `rclpy`, sources `/opt/ros/jazzy/setup.bash`, then sources `/ros_ws/install/setup.bash`. Set `ROS_DOMAIN_ID` in `.env.ros2` to match the drone publisher: `99` for the X500, `42` for the local simulator (`make sim-dev` passes it to the simulator too).
+For ROS 2 Docker development, `make ros2-dev` builds a Jazzy-based gateway image (the whole MULLET stack is ROS 2 Jazzy), runs it with host networking, copies the local `gateway/vendor/mullet_interfaces` checkout into the image, builds only that shared interface package, installs the gateway into a venv that sees the system `rclpy`, sources `/opt/ros/jazzy/setup.bash`, then sources `/ros_ws/install/setup.bash`. Set `ROS_DOMAIN_ID` in `.env.ros2` to match the drone publisher: `0` for the real fleet, `42` for the local simulator (`make sim-dev` passes it to the simulator too).
 
 See [Running Against Dockerized SITL](#running-against-dockerized-sitl) for the full bring-up.
 
@@ -217,6 +218,9 @@ services        /uav_N/{start_mission,hold}
 mission input   /uav_N/command  (mullet_interfaces/MissionCommand, VELOCITY or ACCELERATION)
 PX4 target      target_system N+1
 ```
+
+Real drones follow the same scheme: mullet<N> is `uav_N`, with everything it publishes under
+`/uav_N` (only the fleet-level `/mullet/*` topics are shared).
 
 ### 2. Check it
 
@@ -309,9 +313,9 @@ before building on it.
 The frontend only calls semantic gateway endpoints. It must never publish directly to:
 
 ```text
-/fmu/in/vehicle_command
-/fmu/in/trajectory_setpoint
-/fmu/in/offboard_control_mode
+/uav_N/fmu/in/vehicle_command
+/uav_N/fmu/in/trajectory_setpoint
+/uav_N/fmu/in/offboard_control_mode
 ```
 
 PX4 parameters, calibration, failsafes, and low-level configuration remain managed outside this webapp.
