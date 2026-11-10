@@ -22,8 +22,8 @@ Sibling repos in the same workspace:
   consumes and serves the actions it calls.
 
 **Safety boundary**: the frontend calls semantic gateway endpoints only. Nothing here may
-publish to `/fmu/in/vehicle_command`, `/fmu/in/trajectory_setpoint`, or
-`/fmu/in/offboard_control_mode`. PX4 parameters, calibration, and failsafes are managed
+publish to `/uav_N/fmu/in/vehicle_command`, `/uav_N/fmu/in/trajectory_setpoint`, or
+`/uav_N/fmu/in/offboard_control_mode` (any drone N). PX4 parameters, calibration, and failsafes are managed
 outside this webapp.
 
 ## Architecture
@@ -184,7 +184,8 @@ quietly): README `## Testing`. The simulator bring-up and its live test (`make t
 README `## Running Against Dockerized SITL`.
 
 ROS 2 mode needs `ROS_DOMAIN_ID` in `.env.ros2` to match the drone publisher: `make sim-dev`
-passes it to the simulator (default `42`); the X500 uses `99`. The compose file sets
+passes it to the simulator (default `42`); the real fleet uses `0` (mullet<N> = `uav_N`, everything
+under `/uav_N`). The compose file sets
 `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` because Fast DDS shared-memory transport across
 host-networked containers discovers topics but drops heartbeat samples.
 
