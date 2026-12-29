@@ -30,6 +30,23 @@ describe("drone store", () => {
     expect(useDroneStore.getState().selectedDroneId).toBeNull();
   });
 
+  it("selects the first drone by itself, and none again once the operator has deselected it", () => {
+    const { toggleDrone, setInitialDrones } = useDroneStore.getState();
+    ingest(baseStatus);
+    toggleDrone("uav_0");
+    expect(useDroneStore.getState().selectedDroneId).toBeNull();
+
+    ingest(baseStatus);
+    ingest({ ...baseStatus, id: "uav_1" });
+    setInitialDrones([baseStatus]);
+    expect(useDroneStore.getState().selectedDroneId).toBeNull();
+
+    toggleDrone("uav_1");
+    expect(useDroneStore.getState().selectedDroneId).toBe("uav_1");
+    toggleDrone("uav_0");
+    expect(useDroneStore.getState().selectedDroneId).toBe("uav_0");
+  });
+
   it("removes stale discoveries and their trails from websocket messages", () => {
     ingest(baseStatus);
     expect(useDroneStore.getState().selectedDroneId).toBe("uav_0");

@@ -26,7 +26,7 @@ export function FlyPage({ logOpen, logSize, onLogResize }: { logOpen: boolean; l
   const drones = useDroneStore((state) => state.drones);
   const events = useDroneStore((state) => state.events);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
-  const selectDrone = useDroneStore((state) => state.selectDrone);
+  const toggleDrone = useDroneStore((state) => state.toggleDrone);
   const ingestMessage = useDroneStore((state) => state.ingestMessage);
 
   const droneList = useMemo(() => Object.values(drones).sort((a, b) => a.id.localeCompare(b.id)), [drones]);
@@ -59,7 +59,7 @@ export function FlyPage({ logOpen, logSize, onLogResize }: { logOpen: boolean; l
   return (
     <div className="fly">
       <div className="fly-left">
-        <FleetCard drones={droneList} selectedDroneId={selectedDroneId} onSelect={selectDrone} />
+        <FleetCard drones={droneList} selectedDroneId={selectedDroneId} onSelect={toggleDrone} />
         <DroneCard status={selectedDrone} />
         {selectedDrone && (
           <>
