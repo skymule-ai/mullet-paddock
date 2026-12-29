@@ -260,21 +260,97 @@
 }
 
 /* One rounded box: the text and, at the bottom right, Send. It carries the focus of the textarea. */
+/* Its border is a light: even at rest, turning in white and grey while it has the focus and in blue and
+   violet while the model works. It is always the same light: it stops and starts where it is and only
+   changes colour. The two backgrounds, one inside the border and one under it, give clean corners. */
 .chat-compose {
+  --ring-rest: #4a4e57;
+  --ring-from: #4a4e57;
+  --ring-to: #4a4e57;
+  --halo: 0;
   position: relative;
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  border-width: 1px;
-  border-color: var(--line-strong);
+  border: 2px solid transparent;
   border-radius: var(--radius-lg);
   padding: 6px;
-  background: var(--chat-raised);
+  background:
+    linear-gradient(var(--chat-raised) 0 0) padding-box,
+    var(--ring) border-box;
+  transition:
+    --ring-rest 0.5s,
+    --ring-from 0.5s,
+    --ring-to 0.5s;
+  animation: chat-ring 3s linear infinite paused;
+  --ring: conic-gradient(from var(--ring-angle), var(--ring-rest) 10%, var(--ring-from) 35%, var(--ring-to) 60%, var(--ring-rest) 85%);
 }
 
 .chat-compose:focus-within {
-  border-color: var(--text);
-  outline: 1px solid var(--text);
+  --ring-rest: #8a8e98;
+  --ring-from: #ffffff;
+  --ring-to: #d4d7de;
+  --halo: 0.25;
+  animation-play-state: running;
+}
+
+.chat-compose[data-working] {
+  --ring-rest: #4a4e57;
+  --ring-from: var(--glow-from);
+  --ring-to: var(--glow-to);
+  --halo: 0.6;
+  animation-play-state: running;
+}
+
+/* The same light behind the box, blurred. */
+.chat-compose::after {
+  position: absolute;
+  z-index: -1;
+  border-radius: calc(var(--radius-lg) + 4px);
+  background: var(--ring);
+  content: "";
+  filter: blur(7px);
+  inset: -5px;
+  opacity: var(--halo);
+  pointer-events: none;
+  transition: opacity 0.5s;
+}
+
+@property --ring-angle {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+/* Registered, so that the colours can fade into each other. */
+@property --ring-rest {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ring-from {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ring-to {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@keyframes chat-ring {
+  to {
+    --ring-angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-compose {
+    animation: none;
+  }
 }
 
 /* Grows with its text from two lines to eight; without field-sizing it stays at two and scrolls. */
@@ -302,59 +378,4 @@
   flex: none;
   border-radius: 50%;
   padding: 0;
-}
-
-/* While the model works, a light turns around the box: a sharp line on the border and, behind the
-   box, the same light blurred. */
-@property --chat-glow-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@keyframes chat-glow {
-  to {
-    --chat-glow-angle: 360deg;
-  }
-}
-
-/* The white ring of the focus would hide the light; the text cursor still shows where typing goes. */
-.chat-compose[data-working] {
-  border-color: var(--line-strong);
-  outline: none;
-}
-
-.chat-compose[data-working]::before,
-.chat-compose[data-working]::after {
-  position: absolute;
-  background: conic-gradient(from var(--chat-glow-angle), transparent 10%, var(--glow-from) 35%, var(--glow-to) 60%, transparent 85%);
-  content: "";
-  pointer-events: none;
-  animation: chat-glow 3s linear infinite;
-}
-
-.chat-compose[data-working]::before {
-  inset: -1px;
-  border-radius: var(--radius-lg);
-  padding: 1.5px;
-  /* Leaves only the ring the padding makes, so the text stays clear. */
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
-
-.chat-compose[data-working]::after {
-  z-index: -1;
-  inset: -4px;
-  border-radius: calc(var(--radius-lg) + 3px);
-  filter: blur(6px);
-  opacity: 0.6;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chat-compose[data-working]::before,
-  .chat-compose[data-working]::after {
-    animation: none;
-  }
 }
