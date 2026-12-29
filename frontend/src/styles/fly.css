@@ -147,6 +147,26 @@
   font-size: var(--text-sm);
 }
 
+/* Camera: the box keeps the picture's shape, so losing the video moves nothing. */
+.camera-view {
+  display: grid;
+  aspect-ratio: 848 / 480;
+  place-items: center;
+  background: var(--surface-raised);
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+}
+
+.camera-view img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.camera-view img[hidden] {
+  display: none;
+}
+
 /* Commands: stuck to the bottom of the column, so Land is reachable however long it scrolls. */
 .command-panel {
   position: sticky;

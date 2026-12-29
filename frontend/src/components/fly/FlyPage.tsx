@@ -4,6 +4,7 @@ import { gatewayClient } from "../../api/client";
 import { useDroneStore } from "../../features/drones/droneStore";
 import { notify } from "../../features/notifications/notificationStore";
 import type { ActionResponse, DroneCommand } from "../../features/drones/droneTypes";
+import { CameraCard } from "./CameraCard";
 import { CommandPanel } from "./CommandPanel";
 import { DroneCard } from "./DroneCard";
 import { EventLog } from "./EventLog";
@@ -30,6 +31,8 @@ export function FlyPage({ logOpen }: { logOpen: boolean }) {
 
   const droneList = useMemo(() => Object.values(drones).sort((a, b) => a.id.localeCompare(b.id)), [drones]);
   const selectedDrone = selectedDroneId ? drones[selectedDroneId] ?? null : null;
+  // Only the simulated drones serve pictures today, so there is no default.
+  const cameraUrl: string | undefined = import.meta.env.VITE_CAMERA_URL;
 
   // The gateway logs every command's outcome. A rejection also goes on the pill, since the log
   // may be hidden; a command that never reached the gateway is logged here, as only we know of it.
@@ -61,6 +64,7 @@ export function FlyPage({ logOpen }: { logOpen: boolean }) {
         {selectedDrone && (
           <>
             <StateStrip status={selectedDrone} />
+            {cameraUrl && <CameraCard key={selectedDrone.id} baseUrl={cameraUrl} droneId={selectedDrone.id} />}
             <CommandPanel status={selectedDrone} onCommand={onCommand} />
           </>
         )}
