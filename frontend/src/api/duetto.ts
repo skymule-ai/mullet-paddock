@@ -3,6 +3,12 @@
 
 export interface ChatModel {
   name: string;
+  /** What the operator reads, such as "Qwen4". */
+  label: string;
+  /** Size and quantisation, one short line. */
+  detail: string;
+  /** Who made it, such as "qwen" or "meta"; picks the icon. */
+  provider: string;
   /** Loaded: only such a model can be chosen. */
   ready: boolean;
 }
