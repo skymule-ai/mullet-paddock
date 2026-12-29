@@ -21,6 +21,24 @@ export function localizationMode(localization: LocalizationStatus | null | undef
   return localization.yaw_aligned ? { label, warn: false } : { label: `${label} · yaw not aligned`, warn: true };
 }
 
+/** Why a drone's position needs a look, or null when it is good: `bad` when it is not valid at all. */
+export function positionProblem(drone: DroneStatus): { tone: "warn" | "bad"; text: string } | null {
+  if (!drone.local_position_valid) return { tone: "bad", text: "Local position not valid" };
+  const localization = localizationMode(drone.localization);
+  if (localization?.warn) return { tone: "warn", text: localization.label };
+  return drone.global_position_valid ? null : { tone: "warn", text: "No global position" };
+}
+
+/** A compass heading in whole degrees, 0 to 359, from a yaw in radians. */
+export function headingDegrees(yaw: number | null): number | null {
+  return yaw === null ? null : (Math.round((yaw * 180) / Math.PI) + 360) % 360;
+}
+
+/** One coordinate to about a metre, for example `47.39787° N`. */
+export function formatDegrees(degrees: number | null, positive: string, negative: string): string {
+  return degrees === null ? "n/a" : `${Math.abs(degrees).toFixed(5)}° ${degrees < 0 ? negative : positive}`;
+}
+
 // Whether a mission framework on the drone has a prepared, preflight-checked mission to fly
 // (READY) or resume (PAUSED). The gateway refuses start_mission otherwise.
 export function hasStartableMission(status: DroneStatus | null): boolean {

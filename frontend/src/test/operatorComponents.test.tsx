@@ -5,7 +5,6 @@ import { CommandPanel } from "../components/fly/CommandPanel";
 import { DroneCard } from "../components/fly/DroneCard";
 import { FleetCard } from "../components/fly/FleetCard";
 import { FlyPage } from "../components/fly/FlyPage";
-import { PositionCard } from "../components/fly/PositionCard";
 import { StateStrip } from "../components/fly/StateStrip";
 import { NotificationPill } from "../components/shell/NotificationPill";
 import { useDroneStore } from "../features/drones/droneStore";
@@ -68,7 +67,7 @@ describe("operator UI components", () => {
     render(<FleetCard drones={[baseStatus]} selectedDroneId="uav_0" onSelect={vi.fn()} />);
 
     const row = screen.getByRole("button", { name: /uav_0/i });
-    expect(row.textContent).toContain("heartbeat25 ms");
+    expect(row.textContent).toContain("25 ms");
     expect(row.getAttribute("aria-pressed")).toBe("true");
   });
 
@@ -344,12 +343,21 @@ describe("operator UI components", () => {
     });
   });
 
-  it("shows local and global position", () => {
-    render(<PositionCard status={baseStatus} />);
+  it("shows where each drone is in its own row, and says why when the position is not good", () => {
+    const lost = { ...baseStatus, id: "uav_1", local_position_valid: false };
+    const indoor = { ...baseStatus, id: "uav_2", global_position_valid: false, x: null, yaw: null };
+    render(<FleetCard drones={[{ ...baseStatus, yaw: -Math.PI / 2, lon: -1.500212 }, lost, indoor]} selectedDroneId={null} onSelect={vi.fn()} />);
+    const row = (id: string) => screen.getByRole("button", { name: new RegExp(id) });
+    const tone = (id: string) => row(id).querySelector(".fleet-position")!.getAttribute("data-tone");
 
-    expect(screen.getByText("Local position valid")).toBeTruthy();
-    expect(screen.getByText("Lat 47.397971")).toBeTruthy();
-    expect(screen.getByText("Lon 8.546164")).toBeTruthy();
-    expect(screen.getByText("-2.0")).toBeTruthy();
+    expect(row("uav_0").textContent).toContain("x 0.0  y 0.0\nz -2.0  yaw 270°");
+    expect(row("uav_0").textContent).toContain("47.39797° N\n1.50021° W");
+    expect([tone("uav_0"), tone("uav_1"), tone("uav_2")]).toEqual(["ok", "bad", "warn"]);
+    expect(row("uav_1").textContent).toContain("Local position not valid");
+    expect(row("uav_2").textContent).toContain("x n/a");
+    expect(row("uav_2").textContent).toContain("yaw n/a");
+    expect(row("uav_2").textContent).toContain("lat n/a");
+    expect(row("uav_2").textContent).toContain("No global position");
+    expect(row("uav_0").querySelector(".fleet-problem")).toBeNull();
   });
 });

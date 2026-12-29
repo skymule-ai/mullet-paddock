@@ -10,14 +10,13 @@ import { DroneCard } from "./DroneCard";
 import { EventLog, type LogSize } from "./EventLog";
 import { FleetCard } from "./FleetCard";
 import { MissionCard } from "./MissionCard";
-import { PositionCard } from "./PositionCard";
 import { StateStrip } from "./StateStrip";
 
 const TAKEOFF_ALTITUDE_M = 2.0;
 
 /**
- * The operator's cards over the map: the fleet, the selected drone with its commands, and its
- * position and the event log. State and commands appear only while a drone is selected; the
+ * The operator's cards over the map: the fleet and where each drone is, the selected drone with its
+ * commands, its mission and the event log. State and commands appear only while a drone is selected; the
  * log stays, since a lost drone is when it matters.
  *
  * @param props.logOpen - Whether the event log is showing.
@@ -71,7 +70,6 @@ export function FlyPage({ logOpen, logSize, onLogResize }: { logOpen: boolean; l
         )}
       </div>
       <div className="fly-right">
-        <PositionCard status={selectedDrone} />
         {selectedDrone && <MissionCard status={selectedDrone} />}
         {logOpen && <EventLog events={events} selectedDroneId={selectedDroneId} size={logSize} onResize={onLogResize} />}
       </div>

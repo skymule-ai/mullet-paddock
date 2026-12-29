@@ -35,20 +35,52 @@
 
 /* Fleet */
 .fleet-card {
-  max-height: 30vh;
+  max-height: 36vh; /* three drones on a laptop */
   overflow-y: auto;
 }
 
 .fleet-row {
-  display: flex;
+  display: grid;
   width: 100%;
-  flex-direction: column;
-  gap: 2px;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
   border-width: 1px;
   border-color: var(--line);
   border-radius: var(--radius);
-  padding: 8px 10px;
+  padding: 6px 10px;
+  color: var(--text-dim);
+  font-size: var(--text-xs);
   text-align: left;
+}
+
+.fleet-row strong {
+  font-size: var(--text-md);
+}
+
+.fleet-row > :nth-child(even) {
+  text-align: right;
+}
+
+.fleet-position,
+.fleet-lat-lon {
+  white-space: pre;
+}
+
+.fleet-row .fleet-problem {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+
+.fleet-row [data-tone="ok"] {
+  color: var(--ok);
+}
+
+.fleet-row [data-tone="warn"] {
+  color: var(--warn);
+}
+
+.fleet-row [data-tone="bad"] {
+  color: var(--danger);
 }
 
 .fleet-row:hover {
@@ -58,17 +90,6 @@
 .fleet-row[aria-pressed="true"] {
   border-color: var(--text);
   background: var(--surface-raised);
-}
-
-.fleet-row-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.fleet-row-meta {
-  color: var(--text-dim);
-  font-size: var(--text-xs);
 }
 
 /* Selected drone */
@@ -224,38 +245,6 @@
   color: var(--text-dim);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
-}
-
-/* Position */
-.position-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.position-grid dt {
-  color: var(--text-dim);
-  font-size: var(--text-xs);
-  text-transform: uppercase;
-}
-
-.position-grid dd {
-  font-weight: 600;
-}
-
-.position-meta {
-  display: grid;
-  gap: 2px;
-  color: var(--text-dim);
-  font-size: var(--text-xs);
-}
-
-.position-meta [data-valid="true"] {
-  color: var(--ok);
-}
-
-.position-meta [data-valid="false"] {
-  color: var(--danger);
 }
 
 /* Event log */

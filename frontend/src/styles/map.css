@@ -16,6 +16,15 @@
   font-size: 10px;
 }
 
+/* The credits' "i": there for who looks for it, and clear of the map tools above. */
+.stage .maplibregl-ctrl-attrib.maplibregl-compact {
+  margin: 0 var(--gap) 4px 0;
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show, :hover, :focus-within) {
+  opacity: 0.4;
+}
+
 .maplibregl-ctrl-attrib a {
   color: var(--text-dim);
 }
