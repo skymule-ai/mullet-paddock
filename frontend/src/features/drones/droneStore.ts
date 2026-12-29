@@ -21,6 +21,8 @@ interface DroneStoreState {
   websocketConnected: boolean;
   setInitialDrones: (drones: DroneStatus[]) => void;
   selectDrone: (id: string) => void;
+  /** Selects a drone, or no drone if it was the selected one. */
+  toggleDrone: (id: string) => void;
   setWebSocketConnected: (connected: boolean) => void;
   ingestMessage: (message: GatewayMessage) => void;
 }
@@ -33,6 +35,10 @@ function appendTrail(trails: Record<string, LonLat[]>, drone: DroneStatus): Reco
   return { ...trails, [drone.id]: [...trail, [drone.lon, drone.lat] as LonLat].slice(-TRAIL_POINTS) };
 }
 
+// The first drone to arrive is selected by itself. After that only the operator selects, or the next
+// telemetry would undo a deselection.
+const isEmpty = (drones: Record<string, DroneStatus>) => Object.keys(drones).length === 0;
+
 export const useDroneStore = create<DroneStoreState>((set) => ({
   drones: {},
   trails: {},
@@ -44,13 +50,15 @@ export const useDroneStore = create<DroneStoreState>((set) => ({
     set((state) => {
       const nextDrones: Record<string, DroneStatus> = {};
       for (const drone of drones) nextDrones[drone.id] = drone;
-      const selectedDroneId = state.selectedDroneId && nextDrones[state.selectedDroneId] ? state.selectedDroneId : drones[0]?.id ?? null;
+      const kept = state.selectedDroneId && nextDrones[state.selectedDroneId] ? state.selectedDroneId : null;
+      const selectedDroneId = isEmpty(state.drones) ? drones[0]?.id ?? null : kept;
       return {
         drones: nextDrones,
         selectedDroneId
       };
     }),
   selectDrone: (id) => set({ selectedDroneId: id }),
+  toggleDrone: (id) => set((state) => ({ selectedDroneId: state.selectedDroneId === id ? null : id })),
   setWebSocketConnected: (connected) => set({ websocketConnected: connected }),
   ingestMessage: (message) =>
     set((state) => {
@@ -58,7 +66,7 @@ export const useDroneStore = create<DroneStoreState>((set) => ({
         return {
           drones: { ...state.drones, [message.data.id]: message.data },
           trails: appendTrail(state.trails, message.data),
-          selectedDroneId: state.selectedDroneId ?? message.data.id
+          selectedDroneId: isEmpty(state.drones) ? message.data.id : state.selectedDroneId
         };
       }
       if (message.type === "drone_event") {

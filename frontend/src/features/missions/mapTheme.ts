@@ -33,7 +33,7 @@ export const BLOB_COLORS = ["#a78bfa", "#2dd4bf", "#f472b6", "#a3e635", "#22d3ee
 /**
  * Skymule, a drone's identity colour (features/drones/droneColor.ts). It grows from the blue and violet
  * of the chat's light; the first four stay apart for the common kinds of colour blindness (checked by
- * computation), the rest for normal vision, so a drone's name is always beside its colour.
+ * computation), the rest for normal vision, so its name is there too: in the lists, and on the map on hover.
  */
 export const SKYMULE = [
   "#3b82f6", // blue

@@ -1,63 +1,48 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { type GeoJSONSource, LngLatBounds, Map as MapLibreMap, Marker } from "maplibre-gl";
+import { type GeoJSONSource, Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 
 import { droneColor } from "../../features/drones/droneColor";
 import { useDroneStore } from "../../features/drones/droneStore";
-import type { DroneStatus } from "../../features/drones/droneTypes";
 import { formatDms } from "../../features/drones/droneUtils";
 import { mapStyle } from "../../features/missions/mapStyle";
-import { cardClearance } from "./cardClearance";
-import { placeLabels, type Placement } from "./placeLabels";
+import { fitFleet, hasPosition } from "./fitFleet";
+import { placeLabel } from "./placeLabel";
 
 const TRAIL_LAYER = "drone-trails";
-// The dot's hit area; styles/map.css draws the 10px dot inside it.
-const DOT_PX = 24;
 // Plain arrowhead, tip up (north); each marker rotates it by the drone's heading.
 const ARROW_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 3 L19 21 L5 21 Z" /></svg>';
-
-type PositionedDrone = DroneStatus & { lat: number; lon: number };
 
 interface DroneMarker {
   marker: Marker;
   element: HTMLElement;
   arrow: HTMLButtonElement;
+  /** The selected drone's name and position, and the line to it when it is not beside the arrow. */
+  label: HTMLElement;
   lead: HTMLElement;
-  tag: HTMLButtonElement;
-  open: boolean;
-  /** The dot's or open label's size; `chars` is the text length it was measured at. */
-  size: { width: number; height: number; chars: number };
 }
 
-function hasPosition(drone: DroneStatus): drone is PositionedDrone {
-  return drone.global_position_valid && drone.lat !== null && drone.lon !== null;
-}
-
-function markerButton(className: string, onClick: () => void): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = className;
-  button.addEventListener("click", (event) => {
-    event.stopPropagation();
-    onClick();
-  });
-  return button;
-}
-
-function createDroneMarker(id: string, onSelect: () => void, onToggle: () => void): DroneMarker {
+function createDroneMarker(id: string, onPress: () => void): DroneMarker {
   const element = document.createElement("div");
   element.className = "drone-marker";
   element.style.setProperty("--drone-color", droneColor(id));
   const lead = document.createElement("span");
   lead.className = "drone-marker-lead";
-  // Selecting from the map is the hook for the future drone detail box.
-  const arrow = markerButton("drone-marker-arrow", onSelect);
+  const arrow = document.createElement("button");
+  arrow.type = "button";
+  arrow.className = "drone-marker-arrow";
   arrow.setAttribute("aria-label", `Select ${id}`);
+  arrow.title = id;
   arrow.innerHTML = ARROW_SVG;
-  const tag = markerButton("drone-marker-tag", onToggle);
-  element.append(lead, arrow, tag);
-  return { marker: new Marker({ element }), element, arrow, lead, tag, open: false, size: { width: DOT_PX, height: DOT_PX, chars: 0 } };
+  arrow.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onPress();
+  });
+  const label = document.createElement("span");
+  label.className = "drone-marker-label";
+  element.append(lead, arrow, label);
+  return { marker: new Marker({ element }), element, arrow, label, lead };
 }
 
 /**
@@ -91,36 +76,32 @@ export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) 
     container.querySelector(".maplibregl-ctrl-attrib")?.classList.add("maplibregl-compact");
 
     const markers = new Map<string, DroneMarker>();
-    let placements = new Map<string, Placement>();
+    let labelSide: number | undefined;
+    let labelSize = { id: "", chars: 0, width: 0, height: 0 };
     let frame = 0;
     // Every drone that has had a position, to frame the fleet again when a further one arrives.
     const seen = new Set<string>();
-    let fitting = false;
-    let movedSince = false;
+    let movedByOperator = false;
     let drawnTrails: unknown = null;
     let drawnSelection: string | null = null;
 
-    // Dots and labels move aside for each other in screen pixels, so this follows the camera too.
-    const placeTags = () => {
-      // Every size is read before any position is written, so the browser lays out once.
-      const boxes = [...markers].map(([id, entry]) => {
-        const chars = entry.tag.textContent?.length ?? 0;
-        if (!entry.open) entry.size = { width: DOT_PX, height: DOT_PX, chars: 0 };
-        else if (entry.size.chars !== chars) entry.size = { width: entry.tag.offsetWidth || DOT_PX, height: entry.tag.offsetHeight || DOT_PX, chars };
-        const { x, y } = map.project(entry.marker.getLngLat());
-        return { id, x, y, width: entry.size.width, height: entry.size.height };
-      });
-      placements = placeLabels(boxes, placements);
-      for (const { id, width, height } of boxes) {
-        const { tag, lead } = markers.get(id)!;
-        const { dx, dy, away } = placements.get(id)!;
-        tag.style.transform = `translate(${Math.round(dx - width / 2)}px, ${Math.round(dy - height / 2)}px)`;
-        // The line ends at the box's point nearest the arrow.
-        const x = Math.max(dx - width / 2, Math.min(0, dx + width / 2));
-        const y = Math.max(dy - height / 2, Math.min(0, dy + height / 2));
-        lead.style.width = away ? `${Math.hypot(x, y)}px` : "0px";
-        lead.style.transform = `rotate(${Math.atan2(y, x)}rad)`;
-      }
+    // The label keeps off the other drones in screen pixels, so this follows the camera too.
+    const placeSelected = (id: string) => {
+      const { marker, label, lead } = markers.get(id)!;
+      const chars = label.textContent!.length;
+      // Measuring lays the page out, so only when the text can have changed size.
+      if (labelSize.id !== id || labelSize.chars !== chars) labelSize = { id, chars, width: label.offsetWidth, height: label.offsetHeight };
+      const own = map.project(marker.getLngLat());
+      const others = [...markers].filter(([other]) => other !== id).map(([, entry]) => map.project(entry.marker.getLngLat()));
+      const { width, height } = labelSize;
+      const { dx, dy, side, away } = placeLabel(labelSize, others.map(({ x, y }) => ({ x: x - own.x, y: y - own.y })), labelSide);
+      labelSide = side;
+      label.style.transform = `translate(${Math.round(dx - width / 2)}px, ${Math.round(dy - height / 2)}px)`;
+      // The line ends at the label's point nearest the arrow.
+      const x = Math.max(dx - width / 2, Math.min(0, dx + width / 2));
+      const y = Math.max(dy - height / 2, Math.min(0, dy + height / 2));
+      lead.style.width = away ? `${Math.hypot(x, y)}px` : "0px";
+      lead.style.transform = `rotate(${Math.atan2(y, x)}rad)`;
     };
 
     // Telemetry never re-renders React: store changes are batched into one animation frame that
@@ -141,28 +122,19 @@ export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) 
         let entry = markers.get(drone.id);
         if (!entry) {
           const id = drone.id;
-          const created = createDroneMarker(
-            id,
-            () => useDroneStore.getState().selectDrone(id),
-            () => {
-              created.open = !created.open;
-              schedule();
-            }
-          );
-          entry = created;
+          entry = createDroneMarker(id, () => useDroneStore.getState().toggleDrone(id));
           entry.marker.setLngLat([drone.lon, drone.lat]).addTo(map);
           markers.set(id, entry);
           further ||= !seen.has(id);
           seen.add(id);
         }
         entry.marker.setLngLat([drone.lon, drone.lat]);
-        const text = entry.open ? `${drone.id} | ${formatDms(drone.lat, drone.lon)}` : "";
-        if (entry.tag.textContent !== text) entry.tag.textContent = text;
-        entry.tag.setAttribute("aria-expanded", String(entry.open));
-        if (entry.open) entry.tag.removeAttribute("aria-label");
-        else entry.tag.setAttribute("aria-label", `Show ${drone.id}'s position`);
+        const selected = drone.id === selectedDroneId;
+        const text = selected ? `${drone.id} | ${formatDms(drone.lat, drone.lon)}` : "";
+        if (entry.label.textContent !== text) entry.label.textContent = text;
+        entry.arrow.setAttribute("aria-pressed", String(selected));
         entry.arrow.style.transform = `rotate(${((drone.yaw ?? 0) * 180) / Math.PI - map.getBearing()}deg)`;
-        entry.element.classList.toggle("drone-marker-selected", drone.id === selectedDroneId);
+        entry.element.classList.toggle("drone-marker-selected", selected);
       }
       const source = map.getSource<GeoJSONSource>(TRAIL_LAYER);
       // A camera move redraws the markers, not the trails: setData would tile them again.
@@ -182,16 +154,10 @@ export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) 
             }))
         });
       }
-      if (further && !movedSince) {
-        const bounds = new LngLatBounds();
-        for (const { marker } of markers.values()) bounds.extend(marker.getLngLat());
-        // One drone: zoom 17 keeps streets in view; closer, the first view can be a blank patch.
-        // Several: drones a few metres apart sit on top of each other at 17, so go up to 20.
-        fitting = true;
-        map.fitBounds(bounds, { padding: cardClearance(map), maxZoom: markers.size > 1 ? 20 : 17, duration: 0 });
-        fitting = false;
+      if (further && !movedByOperator) {
+        fitFleet(map, Object.values(drones), 0);
       }
-      placeTags();
+      if (selectedDroneId && markers.has(selectedDroneId)) placeSelected(selectedDroneId);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(render);
@@ -220,10 +186,10 @@ export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) 
     });
     // Pixel distances change with every camera move, and a rotated map turns the heading arrows.
     map.on("move", schedule);
-    // Whoever else moves the map, the operator or the builder framing a mission, has the view from then
-    // on. Without an animation fitBounds moves it before returning.
-    map.on("movestart", () => {
-      if (!fitting) movedSince = true;
+    // Only the operator's own moves carry the DOM event behind them. A window that changes size is a
+    // move for MapLibre too, and must not count.
+    map.on("movestart", (event) => {
+      if (event.originalEvent) movedByOperator = true;
     });
     const unsubscribe = useDroneStore.subscribe(schedule);
     schedule();

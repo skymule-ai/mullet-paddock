@@ -151,7 +151,8 @@ fieldset {
   background: var(--surface-hover);
 }
 
-.icon-button.active {
+.icon-button.active,
+.icon-button.active:hover:not(:disabled) {
   border-color: var(--primary-bg);
   background: var(--primary-bg);
   color: var(--primary-text);
