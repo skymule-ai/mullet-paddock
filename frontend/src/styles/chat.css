@@ -1,7 +1,9 @@
 .shell[data-chat="true"] {
   grid-template:
     "rail stage chat" minmax(0, 1fr)
-    / var(--rail-width) minmax(0, 1fr) var(--chat-width);
+    / var(--rail-width) minmax(0, 1fr)
+    /* As wide as asked (ChatResizer.tsx), but never under --chat-width and never squeezing the stage. */
+    clamp(var(--chat-width), var(--chat-requested, var(--chat-width)), 100% - var(--rail-width) - var(--stage-min-width));
 }
 
 .chat {

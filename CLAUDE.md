@@ -51,7 +51,8 @@ outside this webapp.
   cards over the map and let the gaps through to it (`pointer-events`).
   `features/drones/useGatewayLink.ts` feeds the store.
 - `frontend/src/components/chat/ChatPanel.tsx`, `features/chat/` and `api/duetto.ts` — the chat with
-  the model that flies mullet-duetto's simulated drones, in a third column of the shell; while the server is connected `shell/StopPill.tsx` keeps Stop on every page, and
+  the model that flies mullet-duetto's simulated drones, in a third column of the shell, resized from its left edge
+  (`ChatResizer.tsx`); while the server is connected `shell/StopPill.tsx` keeps Stop on every page, and
   `useChatNotices.ts` raises a closed chat's stops and approvals on the notification pill. It exists only when
   `VITE_AGENT_URL` names its WebSocket; that repo's `AGENTS.md` defines the messages. The store holds
   only what the server says, and a flight starts only from the server, after Approve.

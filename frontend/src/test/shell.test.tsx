@@ -68,6 +68,9 @@ function renderWithAgent() {
 const notices = () => useNotificationStore.getState().items.map(({ level, message }) => [level, message]);
 const chatButton = () => screen.getByRole("button", { name: "Chat" }) as HTMLButtonElement;
 
+// jsdom loads no CSS, so the tokens ChatResizer reads are set here.
+const TOKENS = { "--chat-width": "360px", "--rail-width": "52px", "--stage-min-width": "860px" };
+
 function goTo(hash: string) {
   act(() => {
     window.location.hash = hash;
@@ -103,6 +106,7 @@ describe("AppShell", () => {
     useNotificationStore.setState({ items: [] });
     useBuilderStore.setState({ framework: null, droneId: undefined });
     useChatStore.setState(EMPTY_CHAT, true);
+    document.documentElement.removeAttribute("style");
   });
 
   it("keeps one map across pages and swaps only the cards", () => {
@@ -296,6 +300,48 @@ describe("AppShell", () => {
     say({ ...request, id: "a2" });
     act(() => socket.onclose?.());
     expect(notices()).toEqual([]);
+  });
+
+  it("resizes the chat by keys and by dragging, within its bounds, and keeps the width", () => {
+    Object.entries(TOKENS).forEach(([name, value]) => document.documentElement.style.setProperty(name, value));
+    vi.stubGlobal("innerWidth", 1366);
+    renderWithAgent();
+    fireEvent.click(chatButton());
+    const shell = document.querySelector<HTMLElement>(".shell")!;
+    const handle = () => screen.getByRole("separator", { name: "Resize chat" });
+    const requested = () => shell.style.getPropertyValue("--chat-requested");
+    // No layout in jsdom: the chat is as wide as was asked, as CSS would make it.
+    const layOut = () => {
+      screen.getByRole("complementary", { name: "Chat" }).getBoundingClientRect = () => ({ width: parseFloat(requested()) || 360 }) as DOMRect;
+    };
+    layOut();
+    handle().setPointerCapture = () => undefined;
+    const press = (key: string) => fireEvent.keyDown(handle(), { key });
+
+    expect([handle().getAttribute("aria-valuemin"), handle().getAttribute("aria-valuemax")]).toEqual(["360", "454"]);
+    press("ArrowRight");
+    expect(requested()).toBe("360px");
+    press("ArrowLeft");
+    expect(requested()).toBe("380px");
+
+    // jsdom has no PointerEvent, so fireEvent.pointer* would drop the button and position.
+    const pointer = (type: string, clientX: number) => fireEvent(handle(), new MouseEvent(type, { bubbles: true, button: 0, clientX }));
+
+    pointer("pointerdown", 900);
+    pointer("pointermove", 100);
+    expect(requested()).toBe("454px");
+    pointer("pointermove", 910);
+    expect(requested()).toBe("370px");
+    pointer("pointermove", 2000);
+    expect(requested()).toBe("360px");
+    fireEvent.lostPointerCapture(handle());
+    pointer("pointermove", 100);
+    expect(requested()).toBe("360px");
+
+    press("ArrowLeft");
+    fireEvent.click(chatButton());
+    fireEvent.click(chatButton());
+    expect(handle().getAttribute("aria-valuenow")).toBe("380");
   });
 
   it("shows the Skymule logo", () => {

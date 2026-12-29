@@ -193,3 +193,24 @@
     padding-bottom: calc(40px + 44px + var(--gap));
   }
 }
+
+/* The chat's left edge: a 10px target astride it that takes no room in the grid. */
+.chat-resizer {
+  position: relative;
+  z-index: 6;
+  grid-area: chat;
+  justify-self: start;
+  width: 10px;
+  margin-left: -5px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.chat-resizer:hover::after,
+.chat-resizer:focus-visible::after,
+.chat-resizer:active::after {
+  position: absolute;
+  inset: 0 4px;
+  background: var(--text);
+  content: "";
+}
