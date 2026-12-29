@@ -19,13 +19,18 @@ const message = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTe
 const show = (items: ChatItem[], busy = false) => act(() => useChatStore.setState({ items, busy }));
 
 const APPROVAL: ChatItem = { kind: "approval", id: "a1", calls: ["uav_1 flies to east 10.0, north -8.0, 4.0 m up"] };
-const LOOK: ChatItem = { kind: "tool", id: "t1", name: "look", args: '{"drone": "uav_1"}' };
+const LOOK: Extract<ChatItem, { kind: "tool" }> = { kind: "tool", id: "t1", name: "look", args: '{"drone": "uav_1"}' };
+const LOOK_2: Extract<ChatItem, { kind: "tool" }> = { ...LOOK, id: "t2", args: '{"drone": "uav_2"}' };
 
 const MUSE = { name: "muse15", label: "Muse Glimmer 1.5", detail: "30B · Q4_K_XL", provider: "meta", ready: true };
 const QWEN = { name: "qwen4", label: "Qwen4", detail: "35B A3B · IQ4_XS", provider: "qwen", ready: false };
 const picker = () => document.querySelector(".chat-picker-button") as HTMLButtonElement;
 const entries = () => within(screen.getByRole("group", { name: "Models" })).getAllByRole("button") as HTMLButtonElement[];
 const box = () => message().closest("form")!;
+const line = () => document.querySelector(".chat-fold > summary") as HTMLElement;
+const fold = () => line().parentElement as HTMLDetailsElement;
+const folded = (text: string) => screen.getAllByText(text)[0].closest(".chat-fold") !== null;
+const done = (item: Extract<ChatItem, { kind: "tool" }>, images: string[] = [], ok = true): ChatItem => ({ ...item, result: { ok, summary: `result of ${item.id}`, images } });
 
 describe("ChatPanel", () => {
   beforeEach(() => {
@@ -80,7 +85,7 @@ describe("ChatPanel", () => {
 
   it("names the outcome of each call and shows its pictures", () => {
     show([LOOK], true);
-    expect(screen.getByText("Look · uav_1")).toBeTruthy();
+    expect(within(fold()).getAllByText("Look · uav_1", { selector: ".chat-tool-title" })).toHaveLength(2); // the line and the row
     expect(screen.getByText('look {"drone": "uav_1"}')).toBeTruthy();
     expect(screen.getByText("running")).toBeTruthy();
     show([LOOK, APPROVAL], true);
@@ -108,6 +113,72 @@ describe("ChatPanel", () => {
     fireEvent.click(button("Picture: Look · uav_1"));
     fireEvent.click(viewer);
     expect(viewer.open).toBe(false);
+  });
+
+  it("folds a finished turn into one line that counts its steps and pictures", () => {
+    show([{ kind: "user", text: "look" }, done(LOOK)]);
+    expect(line().textContent).toBe("Worked: 1 step");
+
+    show([{ kind: "user", text: "look" }, done(LOOK, ["data:,a", "data:,b"]), done(LOOK_2, [], false)]);
+    expect(line().textContent).toBe("Worked: 2 steps, 2 pictures");
+    expect(fold().open).toBe(false);
+    expect(screen.getAllByRole("button", { name: "Picture: Look · uav_1" }).every((each) => !fold().contains(each))).toBe(true);
+  });
+
+  it("says what is happening while the last turn runs", () => {
+    const before: ChatItem[] = [{ kind: "user", text: "one" }, done(LOOK), { kind: "user", text: "two" }];
+    const lines = () => Array.from(document.querySelectorAll(".chat-fold > summary"), (each) => each.textContent);
+
+    show([...before, LOOK_2], true);
+    expect(lines()).toEqual(["Worked: 1 step", "Look · uav_2"]);
+    show([...before, done(LOOK_2)], true);
+    expect(lines()).toEqual(["Worked: 1 step", "Working..."]);
+    show([...before, done(LOOK_2)]);
+    expect(lines()).toEqual(["Worked: 1 step", "Worked: 1 step"]);
+  });
+
+  it("does not say a call is happening while it waits for the operator", () => {
+    show([LOOK, APPROVAL], true);
+    expect(line().textContent).toBe("Paused");
+    show([LOOK, { ...APPROVAL, approved: true }], true);
+    expect(line().textContent).toBe("Look · uav_1");
+  });
+
+  it("never folds a failed call, a waiting approval, a stop or the answer", () => {
+    const turn: ChatItem[] = [
+      { kind: "user", text: "fly" },
+      { kind: "text", text: "I will look first" },
+      done(LOOK),
+      done(LOOK_2, [], false),
+      APPROVAL,
+      { kind: "stopped", text: "all drones hold" },
+      { kind: "error", text: "no model" },
+      { kind: "text", text: "Here is what I saw" }
+    ];
+    show(turn);
+
+    expect(folded("I will look first")).toBe(true);
+    expect(folded("result of t1")).toBe(true);
+    expect(folded("result of t2")).toBe(false);
+    expect(folded("Approve this flight?")).toBe(false);
+    expect(folded("Here is what I saw")).toBe(false);
+    expect(screen.getByText(/all drones hold/).closest(".chat-fold")).toBeNull();
+    expect(folded("no model")).toBe(false);
+
+    show(turn.map((item) => (item === APPROVAL ? { ...APPROVAL, approved: true } : item)));
+    expect(folded("Flight approved")).toBe(true);
+  });
+
+  it("opens the line on the rows in order, and keeps it open as more arrives", () => {
+    const start: ChatItem[] = [{ kind: "user", text: "look" }, { kind: "text", text: "Looking" }, LOOK];
+    show(start, true);
+    fireEvent.click(line());
+    expect(fold().open).toBe(true);
+
+    show([...start.slice(0, 2), done(LOOK), { kind: "text", text: "And the other" }, done(LOOK_2), { kind: "text", text: "Both are clear" }]);
+    expect(fold().open).toBe(true);
+    expect(fold().textContent).toMatch(/Looking.*result of t1.*And the other.*result of t2/);
+    expect(folded("Both are clear")).toBe(false);
   });
 
   it("shows the model's bold and code, and leaves the operator's text alone", () => {

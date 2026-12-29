@@ -167,10 +167,31 @@
   border-left-color: var(--warn);
 }
 
-.chat-tool {
+.chat-worked,
+.chat-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-tool,
+.chat-fold > summary {
   font-size: var(--text-sm);
 }
 
+.chat-fold > summary {
+  color: var(--text-dim);
+}
+
+/* The model's texts and the answered cards among the rows keep the list's spacing. */
+.chat-steps {
+  gap: var(--gap);
+  border-left: 1px solid var(--line);
+  margin-left: 6px;
+  padding: 6px 0 0 12px;
+}
+
+.chat-fold > summary,
 .chat-tool summary {
   display: flex;
   align-items: center;
@@ -179,11 +200,13 @@
   cursor: pointer;
 }
 
+.chat-fold > summary svg,
 .chat-tool summary svg {
   flex: none;
   color: var(--text-dim);
 }
 
+.chat-fold[open] > summary svg,
 .chat-tool details[open] summary svg {
   transform: rotate(90deg);
 }

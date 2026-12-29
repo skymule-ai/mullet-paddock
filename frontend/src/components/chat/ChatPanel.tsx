@@ -1,21 +1,20 @@
 import { ChevronRight, Plus, SendHorizontal, X } from "lucide-react";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import type { ChatCommand } from "../../api/duetto";
 import { useChatStore, type ChatItem } from "../../features/chat/chatStore";
 import { toolTitle } from "../../features/chat/toolText";
+import { groupTurns, type Placed, type ToolItem } from "../../features/chat/turns";
 import { Card } from "../ui/Card";
 import { IconButton } from "../ui/IconButton";
 import { useFollowNewest } from "../ui/useFollowNewest";
 import { ModelPicker } from "./ModelPicker";
 import { Picture } from "./Picture";
 
-type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 type ApprovalItem = Extract<ChatItem, { kind: "approval" }>;
 
 /**
- * One tool call, said in words, on a line that opens on its name, arguments and result. Its pictures
- * show as thumbnails under it.
+ * One tool call, said in words, on a line that opens on its name, arguments and result.
  *
  * @param props.unfinished - What a call without a result is doing.
  */
@@ -37,10 +36,41 @@ function ToolRow({ item, unfinished }: { item: ToolItem; unfinished: "waiting" |
         <pre>{`${item.name} ${item.args}`}</pre>
         {result && <pre>{result.summary}</pre>}
       </details>
-      {result && result.images.length > 0 && (
+    </div>
+  );
+}
+
+const counted = (count: number, what: string) => `${count} ${what}${count === 1 ? "" : "s"}`;
+
+/**
+ * A turn's work on one line, which opens on its rows, with its pictures under it.
+ *
+ * @param props.running - Whether the line says what is happening now rather than what was done.
+ */
+function Worked({ calls, running, children }: { calls: ToolItem[]; running: boolean; children: ReactNode }) {
+  const pictures = calls.flatMap(({ id, name, args, result }) =>
+    (result?.images ?? []).map((src, index) => ({ key: `${id}-${index}`, src, alt: `Picture: ${toolTitle(name, args)}` }))
+  );
+  const now = calls.filter((call) => !call.result).pop();
+  // A call that waits for the operator is not happening: the line must not read as if it were.
+  const asking = useChatStore((state) => state.items.some((item) => item.kind === "approval" && item.approved === undefined));
+  let line = `Worked: ${counted(calls.length, "step")}`;
+  if (running && asking) line = "Paused";
+  else if (running) line = now ? toolTitle(now.name, now.args) : "Working...";
+  else if (pictures.length > 0) line += `, ${counted(pictures.length, "picture")}`;
+  return (
+    <div className="chat-worked">
+      <details className="chat-fold">
+        <summary>
+          <ChevronRight size={14} />
+          <span className="chat-tool-title">{line}</span>
+        </summary>
+        <div className="chat-steps">{children}</div>
+      </details>
+      {pictures.length > 0 && (
         <div className="chat-pictures">
-          {result.images.map((image, index) => (
-            <Picture key={index} src={image} alt={`Picture: ${title}`} />
+          {pictures.map(({ key, src, alt }) => (
+            <Picture key={key} src={src} alt={alt} />
           ))}
         </div>
       )}
@@ -105,8 +135,8 @@ interface ChatPanelProps {
 }
 
 /**
- * The chat with the model that flies the simulated drones: what was said, the tools it called, and
- * the flights that wait for the operator.
+ * The chat with the model that flies the simulated drones: what was said, the tools it called, folded
+ * into a line per turn, and the flights that wait for the operator.
  */
 export function ChatPanel({ send, onClose }: ChatPanelProps) {
   const { connected, offlineReason, models, model, busy, items } = useChatStore();
@@ -149,6 +179,9 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
     }
   }
 
+  const row = ({ at, item }: Placed) => <div key={at}>{renderItem(item)}</div>;
+  const turns = groupTurns(items);
+
   let note = "";
   if (!connected) note = `Chat offline${offlineReason && `: ${offlineReason}`}. To stop a drone use Hold in Fly.`;
   else if (!modelReady) note = "No model is loaded: run make vlm in mullet-duetto.";
@@ -167,8 +200,16 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
       </header>
       <div className="chat-items" role="log" aria-label="Conversation" {...follow}>
         {items.length === 0 && <p className="card-empty">Ask for something: "take off with uav_1", "what do you see?"</p>}
-        {items.map((item, index) => (
-          <div key={"id" in item ? item.id : index}>{renderItem(item)}</div>
+        {turns.map(({ user, calls, folded, shown }, index) => (
+          <Fragment key={index}>
+            {user && row(user)}
+            {calls.length > 0 && (
+              <Worked calls={calls} running={busy && index === turns.length - 1}>
+                {folded.map(row)}
+              </Worked>
+            )}
+            {shown.map(row)}
+          </Fragment>
         ))}
       </div>
       <p className="chat-note" role="status">
