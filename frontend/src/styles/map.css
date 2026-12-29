@@ -43,7 +43,6 @@
   width: 26px;
   height: 26px;
   color: var(--drone-color);
-  cursor: pointer;
 }
 
 /* In the builder the drones are landmarks: a click on one places a point there instead of selecting it. */
@@ -53,6 +52,7 @@
 
 .drone-marker-arrow {
   display: block;
+  position: relative;
   width: 26px;
   height: 26px;
 }
@@ -64,27 +64,60 @@
   stroke-width: 1.5;
 }
 
-.drone-marker-label {
-  position: absolute;
-  top: 50%;
-  left: 30px;
-  padding: 2px 6px;
-  border-radius: 2px;
-  background: var(--surface-raised);
-  color: var(--text);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  white-space: nowrap;
-  transform: translateY(-50%);
-}
-
+/* Colour says which drone, so selection is a white outline and a size up. */
 .drone-marker-selected {
   z-index: 1;
 }
 
-.drone-marker-selected .drone-marker-label {
-  background: var(--primary-bg);
-  color: var(--primary-text);
+.drone-marker-selected .drone-marker-arrow svg {
+  stroke: #ffffff;
+  stroke-width: 2;
+  transform: scale(1.2);
+}
+
+/* The dot beside the arrow, and the label it opens into. components/map/placeLabels.ts moves it
+   from the arrow's centre by transform. */
+.drone-marker-tag {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  white-space: nowrap;
+}
+
+.drone-marker-tag[aria-expanded="false"] {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+}
+
+.drone-marker-tag[aria-expanded="false"]::before {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--drone-color);
+  box-shadow: 0 0 0 1px #000000;
+  content: "";
+}
+
+.drone-marker-tag[aria-expanded="true"] {
+  min-height: 24px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: var(--drone-color);
+  color: var(--surface);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.drone-marker-lead {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: 1px;
+  background: var(--drone-color);
+  transform-origin: 0 50%;
+  pointer-events: none;
 }
 
 /* 3D height knobs and blob overlay (useHeightHandles.ts): placed by transform, dragged vertically. */
