@@ -56,7 +56,9 @@ outside this webapp.
   telemetry neither renders anything nor re-raises a dismissed message.
 - `frontend/src/components/ui/` — shared primitives: `Card`, `IconButton`, `NumberField`.
 - `frontend/src/components/fly/` — the operator page. `FlyPage.tsx` composes the cards and sends
-  commands; `StateStrip.tsx` renders the state strip; `MissionCard.tsx` shows what the drone holds;
+  commands; `StateStrip.tsx` renders the state strip;
+  `CameraCard.tsx` shows the selected drone's live picture, only when `VITE_CAMERA_URL` names a server of
+  `/frames/<drone>.jpg` (mullet-duetto's simulator has one); `MissionCard.tsx` shows what the drone holds;
   `CommandPanel.tsx` dispatches the five commands (takeoff, start mission, hold, return home, land)
   and the Record toggle. It sticks to the bottom of its column so Land is always reachable, writes
   reasons above the buttons so they never move a button, and takes both those reasons and the
