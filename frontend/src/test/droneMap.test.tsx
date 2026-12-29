@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DroneMap } from "../components/map/DroneMap";
 import { useDroneStore } from "../features/drones/droneStore";
 import type { DroneStatus } from "../features/drones/droneTypes";
-import { DRONE } from "../features/missions/mapTheme";
+import { SKYMULE } from "../features/missions/mapTheme";
 import { baseStatus } from "./fixtures";
+
+type Trails = { features: { properties: { color: string; width: number } }[] };
 
 // jsdom has no WebGL, so maplibre is replaced by a recorder of what the map was asked to draw.
 const fake = vi.hoisted(() => {
@@ -33,20 +35,28 @@ const fake = vi.hoisted(() => {
   }
   class FakeMap {
     touchZoomRotate = { disableRotation: () => undefined };
-    on() {}
+    on(type: string, handler: () => void) {
+      fake.handlers[type] = handler;
+    }
     once() {}
+    project([lng, lat]: [number, number]) {
+      return { x: (lng - 8.546) * 1e5, y: (47.398 - lat) * 1e5 };
+    }
     getBearing() {
       return fake.bearing;
     }
     addSource() {}
     addLayer() {}
-    fitBounds() {}
+    fitBounds(_bounds: unknown, options: { maxZoom: number }) {
+      fake.fits.push(options.maxZoom);
+      fake.handlers.movestart!();
+    }
     getContainer() {
       return { clientWidth: 1400 };
     }
     remove() {}
     getSource() {
-      return { setData: (data: { features: { properties: { color: string } }[] }) => fake.trails.push(data) };
+      return { setData: (data: Trails) => fake.trails.push(data) };
     }
   }
   class FakeBounds {
@@ -56,7 +66,9 @@ const fake = vi.hoisted(() => {
   }
   return {
     markers: [] as FakeMarker[],
-    trails: [] as { features: { properties: { color: string } }[] }[],
+    trails: [] as Trails[],
+    fits: [] as number[],
+    handlers: {} as Record<string, () => void>,
     bearing: 0,
     FakeMap,
     FakeMarker,
@@ -82,6 +94,21 @@ function liveMarkers() {
   return fake.markers.filter((marker) => !marker.removed);
 }
 
+function arrow(index: number) {
+  return liveMarkers()[index]!.element.querySelector<HTMLElement>(".drone-marker-arrow")!;
+}
+
+function tag(index: number) {
+  return liveMarkers()[index]!.element.querySelector<HTMLElement>(".drone-marker-tag")!;
+}
+
+function press(element: HTMLElement) {
+  act(() => {
+    fireEvent.click(element);
+  });
+  flush();
+}
+
 describe("drone map", () => {
   beforeEach(() => {
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
@@ -94,11 +121,13 @@ describe("drone map", () => {
     frames.length = 0;
     fake.markers.length = 0;
     fake.trails.length = 0;
+    fake.fits.length = 0;
+    fake.handlers = {};
     fake.bearing = 0;
     useDroneStore.setState({ drones: {}, trails: {}, selectedDroneId: null });
   });
 
-  it("draws one heading-rotated, labelled arrow per positioned drone", () => {
+  it("draws one heading-rotated arrow and a closed dot per positioned drone", () => {
     render(<DroneMap />);
 
     ingest({ ...baseStatus, yaw: Math.PI / 2 });
@@ -106,8 +135,11 @@ describe("drone map", () => {
     ingest({ ...baseStatus, id: "uav_2", global_position_valid: false, lat: null, lon: null });
 
     const markers = liveMarkers();
-    // The first drone is selected on arrival, and only the selected one shows its coordinates.
-    expect(markers.map((marker) => marker.element.textContent)).toEqual([`uav_0 | 47°23'53"N 8°32'46"E`, "uav_1"]);
+    // All labels start closed, the selected drone's too.
+    expect(markers.map((marker) => marker.element.textContent)).toEqual(["", ""]);
+    expect(arrow(1).getAttribute("aria-label")).toBe("Select uav_1");
+    expect(tag(1).getAttribute("aria-label")).toBe("Show uav_1's position");
+    expect(tag(1).getAttribute("aria-expanded")).toBe("false");
     expect(markers[0]?.lngLat).toEqual([8.546164, 47.397971]);
     expect(markers[0]?.element.querySelector<HTMLElement>(".drone-marker-arrow")?.style.transform).toBe("rotate(90deg)");
   });
@@ -125,30 +157,25 @@ describe("drone map", () => {
     expect(liveMarkers()).toHaveLength(0);
   });
 
-  it("colours each arrow like its trail, and raises the selected drone's trail above the others", () => {
+  it("gives each drone its own colour, and tells the selected one by its trail and outline", () => {
     render(<DroneMap />);
-    for (const id of ["uav_0", "uav_1"]) {
+    for (const id of ["uav_1", "uav_2"]) {
       ingest({ ...baseStatus, id, lon: 8.546 });
       ingest({ ...baseStatus, id, lon: 8.547 });
     }
     const colorOf = (index: number) => liveMarkers()[index]!.element.style.getPropertyValue("--drone-color");
-    const lastTrails = () => fake.trails[fake.trails.length - 1]!.features.map((trail) => trail.properties.color);
+    const lastTrails = () => fake.trails[fake.trails.length - 1]!.features.map((trail) => trail.properties);
 
-    // uav_0 was selected on arrival, so its trail is drawn last.
-    expect(colorOf(0)).toBe(DRONE.selected);
-    expect(colorOf(1)).toBe(DRONE.idle);
-    expect(lastTrails()).toEqual([DRONE.idle, DRONE.selected]);
+    expect([colorOf(0), colorOf(1)]).toEqual([SKYMULE[0], SKYMULE[1]]);
+    // uav_1 was selected on arrival, so its trail is drawn last and thicker.
+    expect(lastTrails()).toEqual([{ color: SKYMULE[1], width: 2 }, { color: SKYMULE[0], width: 4 }]);
 
-    act(() => {
-      fireEvent.click(liveMarkers()[1]!.element);
-    });
-    flush();
+    press(arrow(1));
 
-    expect(colorOf(0)).toBe(DRONE.idle);
-    expect(colorOf(1)).toBe(DRONE.selected);
-    expect(lastTrails()).toEqual([DRONE.idle, DRONE.selected]);
+    expect([colorOf(0), colorOf(1)]).toEqual([SKYMULE[0], SKYMULE[1]]);
+    expect(lastTrails()).toEqual([{ color: SKYMULE[0], width: 2 }, { color: SKYMULE[1], width: 4 }]);
     const geometry = (fake.trails[fake.trails.length - 1]!.features[1] as unknown as { geometry: { coordinates: number[][] } }).geometry;
-    expect(geometry.coordinates).toEqual(useDroneStore.getState().trails.uav_1);
+    expect(geometry.coordinates).toEqual(useDroneStore.getState().trails.uav_2);
   });
 
   it("keeps the arrow on the drone's heading when the map is rotated", () => {
@@ -160,19 +187,47 @@ describe("drone map", () => {
     expect(liveMarkers()[0]?.element.querySelector<HTMLElement>(".drone-marker-arrow")?.style.transform).toBe("rotate(60deg)");
   });
 
-  it("selects a drone from its marker", () => {
+  it("selects a drone from its arrow without opening its label", () => {
     render(<DroneMap />);
     ingest(baseStatus);
     ingest({ ...baseStatus, id: "uav_1", lon: 8.547 });
 
-    act(() => {
-      fireEvent.click(liveMarkers()[1]!.element);
-    });
-    flush();
+    press(arrow(1));
 
     expect(useDroneStore.getState().selectedDroneId).toBe("uav_1");
-    expect(liveMarkers().map((marker) => marker.element.textContent)).toEqual(["uav_0", `uav_1 | 47°23'53"N 8°32'49"E`]);
+    expect(liveMarkers().map((marker) => marker.element.textContent)).toEqual(["", ""]);
     expect(liveMarkers()[1]?.element.classList.contains("drone-marker-selected")).toBe(true);
     expect(liveMarkers()[0]?.element.classList.contains("drone-marker-selected")).toBe(false);
+  });
+
+  it("opens and closes a label from its dot without selecting the drone", () => {
+    render(<DroneMap />);
+    ingest(baseStatus);
+    ingest({ ...baseStatus, id: "uav_1", lon: 8.547 });
+
+    press(tag(1));
+    expect(tag(1).textContent).toBe(`uav_1 | 47°23'53"N 8°32'49"E`);
+    expect(tag(1).getAttribute("aria-expanded")).toBe("true");
+    expect(tag(1).hasAttribute("aria-label")).toBe(false);
+    expect(useDroneStore.getState().selectedDroneId).toBe("uav_0");
+
+    press(tag(1));
+    expect(tag(1).textContent).toBe("");
+    expect(tag(1).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("frames the fleet again for each further drone, until somebody else moves the map", () => {
+    render(<DroneMap />);
+    ingest(baseStatus);
+    ingest({ ...baseStatus, lon: 8.5462 });
+    expect(fake.fits).toEqual([17]);
+
+    // The move that the fit itself made does not count.
+    ingest({ ...baseStatus, id: "uav_1" });
+    expect(fake.fits).toEqual([17, 20]);
+
+    fake.handlers.movestart!();
+    ingest({ ...baseStatus, id: "uav_2" });
+    expect(fake.fits).toEqual([17, 20]);
   });
 });

@@ -73,7 +73,9 @@ outside this webapp.
   newest at the bottom, following new lines until the operator scrolls up; it stays open
   after the drone's heartbeat is lost.
 - `frontend/src/components/map/DroneMap.tsx` — the MapLibre fleet map. It subscribes to the
-  zustand store imperatively and redraws markers and trails in one `requestAnimationFrame`, so telemetry never re-renders React. maplibre-gl 6
+  zustand store imperatively and redraws markers and trails in one `requestAnimationFrame`, so telemetry never re-renders React.
+  Each drone has its Skymule colour (`features/drones/droneColor.ts`) and a dot that opens its position label;
+  `placeLabels.ts` keeps dots and labels off the other drones, on every camera move. maplibre-gl 6
   locates its web worker from its own bundle URL, which Vite's bundling breaks: `main.tsx`
   sets it with `setWorkerUrl(... ?worker&url)` and `vite.config.ts` builds workers as ES
   modules. Tests mock `maplibre-gl` because jsdom has no WebGL.
