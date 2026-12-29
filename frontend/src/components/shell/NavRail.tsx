@@ -1,4 +1,4 @@
-import { Navigation, Route, ScrollText } from "lucide-react";
+import { MessageSquare, Navigation, Route, ScrollText } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { ROUTES, type Page } from "../../app/routes";
@@ -23,14 +23,16 @@ interface NavRailProps {
   page: Page;
   logOpen: boolean;
   onToggleLog: () => void;
+  /** Left out when no chat server is configured: then there is no button either. */
+  chat?: { open: boolean; connected: boolean; onToggle: () => void };
   gatewayOnline: boolean;
 }
 
 /**
- * The left rail: logo, the two pages, the event log toggle, and whether the gateway and its live
+ * The left rail: logo, the two pages, the event log and chat toggles, and whether the gateway and its live
  * link are up.
  */
-export function NavRail({ page, logOpen, onToggleLog, gatewayOnline }: NavRailProps) {
+export function NavRail({ page, logOpen, onToggleLog, chat, gatewayOnline }: NavRailProps) {
   const websocketConnected = useDroneStore((state) => state.websocketConnected);
 
   return (
@@ -52,6 +54,20 @@ export function NavRail({ page, logOpen, onToggleLog, gatewayOnline }: NavRailPr
       >
         <ScrollText size={18} />
       </button>
+      {chat && (
+        <button
+          type="button"
+          className="nav-item"
+          title={chat.connected ? "Chat" : "Chat: the agent is offline"}
+          aria-label="Chat"
+          aria-pressed={chat.open}
+          // An open chat can still be closed once the agent is gone.
+          disabled={!chat.connected && !chat.open}
+          onClick={chat.onToggle}
+        >
+          <MessageSquare size={18} />
+        </button>
+      )}
       <div className="nav-status">
         <StatusDot name="GW" label="Gateway" on={gatewayOnline} />
         <StatusDot name="LINK" label="Live link" on={websocketConnected} />

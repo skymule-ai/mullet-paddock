@@ -1,3 +1,9 @@
+.shell[data-chat="true"] {
+  grid-template:
+    "rail stage chat" minmax(0, 1fr)
+    / var(--rail-width) minmax(0, 1fr) var(--chat-width);
+}
+
 .chat {
   display: flex;
   min-height: 0;

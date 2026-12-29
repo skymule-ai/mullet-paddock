@@ -2,7 +2,10 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { useState, useSyncExternalStore } from "react";
 
 import { pageFromHash } from "../../app/routes";
+import { useChatStore } from "../../features/chat/chatStore";
+import { useChatLink } from "../../features/chat/useChatLink";
 import { useGatewayLink } from "../../features/drones/useGatewayLink";
+import { ChatPanel } from "../chat/ChatPanel";
 import { FlyPage } from "../fly/FlyPage";
 import { DroneMap } from "../map/DroneMap";
 import { MissionBuilderPage } from "../missions/MissionBuilderPage";
@@ -17,23 +20,36 @@ function subscribeToHash(onChange: () => void) {
 
 /**
  * The frame around every page: nav rail, notification pill and one map behind the page's cards. The map
- * lives here so the camera, markers and trails survive switching pages.
+ * lives here so the camera, markers and trails survive switching pages. The chat, when open, takes a
+ * column of its own beside the stage, so it covers neither the map nor the commands.
  */
 export function AppShell() {
   const page = pageFromHash(useSyncExternalStore(subscribeToHash, () => window.location.hash));
   const gatewayOnline = useGatewayLink();
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [logOpen, setLogOpen] = useState(true);
+  // Only the simulated drones have a chat server today, so there is no default.
+  const agentUrl: string | undefined = import.meta.env.VITE_AGENT_URL;
+  const sendToChat = useChatLink(agentUrl);
+  const chatConnected = useChatStore((state) => state.connected);
+  const [chatOpen, setChatOpen] = useState(false);
 
   return (
-    <div className="shell" data-page={page}>
-      <NavRail page={page} logOpen={logOpen} onToggleLog={() => setLogOpen(!logOpen)} gatewayOnline={gatewayOnline} />
+    <div className="shell" data-page={page} data-chat={chatOpen}>
+      <NavRail
+        page={page}
+        logOpen={logOpen}
+        onToggleLog={() => setLogOpen(!logOpen)}
+        chat={agentUrl ? { open: chatOpen, connected: chatConnected, onToggle: () => setChatOpen(!chatOpen) } : undefined}
+        gatewayOnline={gatewayOnline}
+      />
       <main className="stage">
         <DroneMap onReady={setMap} />
         <MapTools map={map} page={page} />
         <NotificationPill />
         {page === "plan" ? <MissionBuilderPage map={map} /> : <FlyPage logOpen={logOpen} />}
       </main>
+      {chatOpen && <ChatPanel send={sendToChat} onClose={() => setChatOpen(false)} />}
     </div>
   );
 }
