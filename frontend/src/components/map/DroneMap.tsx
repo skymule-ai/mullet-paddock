@@ -79,12 +79,16 @@ export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) 
       style: mapStyle(),
       center: [0, 20],
       zoom: 1.5,
+      attributionControl: { compact: true },
       // North-up by default; the mission builder's 3D view enables rotation and pitch.
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false
     });
     map.touchZoomRotate.disableRotation();
+    // The credits the map's makers ask for stay one press away, behind the "i". MapLibre opens them at
+    // first unless they are already marked as compact.
+    container.querySelector(".maplibregl-ctrl-attrib")?.classList.add("maplibregl-compact");
 
     const markers = new Map<string, DroneMarker>();
     let placements = new Map<string, Placement>();
