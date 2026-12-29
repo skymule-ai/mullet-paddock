@@ -50,6 +50,10 @@ outside this webapp.
   gateway and link state), `MapTools.tsx` and `NotificationPill.tsx` surround it. Pages float their
   cards over the map and let the gaps through to it (`pointer-events`).
   `features/drones/useGatewayLink.ts` feeds the store.
+- `frontend/src/components/chat/ChatPanel.tsx`, `features/chat/` and `api/duetto.ts` — the chat with
+  the model that flies mullet-duetto's simulated drones, in a third column of the shell. It exists only when
+  `VITE_AGENT_URL` names its WebSocket; that repo's `AGENTS.md` defines the messages. The store holds
+  only what the server says, and a flight starts only from the server, after Approve.
 - `frontend/src/features/notifications/` — `notify({ level, message, key?, unlogged? })` raises a message on
   the pill from anywhere, inside or outside React; a keyed one stays until
   `clearNotification(key)`. An urgent one is also logged, unless the gateway already logs its cause. `watchFleet.ts` raises what the fleet does, on changes only, so

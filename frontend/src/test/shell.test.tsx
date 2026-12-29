@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pageFromHash, ROUTES } from "../app/routes";
 import { AppShell } from "../components/shell/AppShell";
+import { useChatStore } from "../features/chat/chatStore";
 import { useDroneStore } from "../features/drones/droneStore";
 import { useBuilderStore } from "../features/missions/builderStore";
 import { useNotificationStore } from "../features/notifications/notificationStore";
@@ -75,6 +76,7 @@ describe("AppShell", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.useRealTimers();
     useDroneStore.setState({ drones: {}, selectedDroneId: null, websocketConnected: false, events: [] });
     useNotificationStore.setState({ items: [] });
@@ -185,6 +187,31 @@ describe("AppShell", () => {
 
     goTo(ROUTES.fly);
     expect(screen.queryByRole("button", { name: "3D view" })).toBeNull();
+  });
+
+  it("has no chat unless a server is configured", () => {
+    vi.stubEnv("VITE_AGENT_URL", "");
+    renderShell();
+
+    expect(screen.queryByRole("button", { name: "Chat" })).toBeNull();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it("opens the chat only while the agent is online, and can close it after", () => {
+    vi.stubEnv("VITE_AGENT_URL", "ws://agent");
+    renderShell();
+    const chat = () => screen.getByRole("button", { name: "Chat" }) as HTMLButtonElement;
+    expect(chat().disabled).toBe(true);
+
+    act(() => useChatStore.setState({ connected: true }));
+    fireEvent.click(chat());
+    expect(screen.getByRole("complementary", { name: "Chat" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Fleet" })).toBeTruthy();
+
+    act(() => useChatStore.setState({ connected: false }));
+    fireEvent.click(chat());
+    expect(screen.queryByRole("complementary", { name: "Chat" })).toBeNull();
+    expect(chat().disabled).toBe(true);
   });
 
   it("shows the Skymule logo", () => {

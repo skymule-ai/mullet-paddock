@@ -1,0 +1,106 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ChatPanel } from "../components/chat/ChatPanel";
+import { useChatStore, type ChatItem } from "../features/chat/chatStore";
+
+const EMPTY = useChatStore.getState();
+const send = vi.fn();
+const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const message = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+const show = (items: ChatItem[], busy = false) => act(() => useChatStore.setState({ items, busy }));
+
+const APPROVAL: ChatItem = { kind: "approval", id: "a1", calls: ["goto(drone='uav_1', target='pickup-1') -> east 10.0, north -8.0, 4.0 m up, heading 90"] };
+const LOOK: ChatItem = { kind: "tool", id: "t1", name: "look", args: '{"drone": "uav_1"}' };
+
+describe("ChatPanel", () => {
+  beforeEach(() => {
+    useChatStore.setState({
+      connected: true,
+      models: [
+        { name: "qwen4", ready: false },
+        { name: "muse15", ready: true }
+      ],
+      model: "muse15"
+    });
+    render(<ChatPanel send={send} onClose={() => undefined} />);
+  });
+
+  afterEach(() => {
+    cleanup();
+    send.mockReset();
+    useChatStore.setState(EMPTY, true);
+  });
+
+  it("sends with Enter, but not with Shift+Enter or while a turn runs", () => {
+    fireEvent.change(message(), { target: { value: " decolla " } });
+    fireEvent.keyDown(message(), { key: "Enter", shiftKey: true });
+    show([], true);
+    fireEvent.keyDown(message(), { key: "Enter" });
+    expect(send).not.toHaveBeenCalled();
+    expect(message().value).toBe(" decolla ");
+
+    show([]);
+    fireEvent.keyDown(message(), { key: "Enter" });
+    expect(send.mock.calls).toEqual([[{ type: "user", text: "decolla" }]]);
+    expect(message().value).toBe("");
+  });
+
+  it("shows exactly what would fly, and takes one answer with that request's id", () => {
+    show([APPROVAL], true);
+    expect(screen.getByText(/east 10.0, north -8.0, 4.0 m up/)).toBeTruthy();
+
+    fireEvent.click(button("Approve"));
+    fireEvent.click(button("Approve"));
+    fireEvent.click(button("Reject"));
+
+    expect(send.mock.calls).toEqual([[{ type: "approve", id: "a1" }]]);
+  });
+
+  it("rejects, and leaves no buttons on a request already closed", () => {
+    show([APPROVAL], true);
+    fireEvent.click(button("Reject"));
+    expect(send.mock.calls).toEqual([[{ type: "reject", id: "a1" }]]);
+
+    show([{ ...APPROVAL, approved: false }], true);
+    expect(screen.getByText("Flight not approved")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("keeps Stop working whether or not a turn runs", () => {
+    fireEvent.click(button("Stop all drones"));
+    show([APPROVAL], true);
+    fireEvent.click(button("Stop all drones"));
+
+    expect(send.mock.calls).toEqual([[{ type: "stop" }], [{ type: "stop" }]]);
+  });
+
+  it("names the outcome of each call and shows its pictures", () => {
+    show([LOOK], true);
+    expect(screen.getByText("running")).toBeTruthy();
+    show([LOOK, APPROVAL], true);
+    expect(screen.getByText("waiting")).toBeTruthy();
+    show([{ ...LOOK, result: { ok: false, summary: "error: no frame", images: [] } }]);
+    expect(screen.getByText("failed")).toBeTruthy();
+    show([{ ...LOOK, result: { ok: true, summary: "Picture from uav_1", images: ["data:image/jpeg;base64,AA"] } }]);
+    expect(screen.getByText("ok")).toBeTruthy();
+    expect(screen.getByRole("img").getAttribute("src")).toBe("data:image/jpeg;base64,AA");
+  });
+
+  it("offers only the models that are loaded", () => {
+    const options = screen.getAllByRole("option") as HTMLOptionElement[];
+
+    expect(options.map((option) => [option.textContent, option.disabled])).toEqual([
+      ["qwen4 (not loaded)", true],
+      ["muse15", false]
+    ]);
+  });
+
+  it("can neither send, approve nor stop while offline, and says what to do", () => {
+    show([APPROVAL], true);
+    act(() => useChatStore.setState({ connected: false, offlineReason: "the chat is open in another window" }));
+
+    expect([button("Send"), button("Approve"), button("Reject"), button("Stop all drones")].every((each) => each.disabled)).toBe(true);
+    expect(screen.getByRole("status").textContent).toContain("open in another window. To stop a drone use Hold");
+  });
+});

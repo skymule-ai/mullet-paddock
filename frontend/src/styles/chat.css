@@ -1,0 +1,172 @@
+.shell[data-chat="true"] {
+  grid-template:
+    "rail stage chat" minmax(0, 1fr)
+    / var(--rail-width) minmax(0, 1fr) var(--chat-width);
+}
+
+.chat {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--gap);
+  grid-area: chat;
+  padding: var(--gap);
+  background: var(--bg);
+}
+
+.chat-header {
+  display: flex;
+  gap: 4px;
+}
+
+.chat-header select {
+  min-width: 0;
+  flex: 1;
+  border-width: 1px;
+  border-radius: var(--radius);
+  padding: 0 8px;
+  background: var(--surface);
+}
+
+.chat-header option {
+  background: var(--surface);
+}
+
+.chat-items {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--gap);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.chat-message {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-message[data-kind="user"] {
+  margin-left: 32px;
+  border-width: 1px;
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  background: var(--surface-raised);
+}
+
+.chat-message[data-kind="error"],
+.chat-message[data-kind="stopped"] {
+  border-left: 2px solid var(--danger);
+  padding-left: 8px;
+  font-size: var(--text-sm);
+}
+
+.chat-message[data-kind="stopped"] {
+  border-left-color: var(--warn);
+}
+
+.chat-tool {
+  font-size: var(--text-sm);
+}
+
+.chat-tool summary {
+  display: flex;
+  align-items: baseline;
+  gap: 1ch;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+/* A flex summary loses the browser's own marker. */
+.chat-tool summary::before {
+  color: var(--text-dim);
+  content: "+";
+}
+
+.chat-tool details[open] summary::before {
+  content: "-";
+}
+
+.chat-tool-brief {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-tool pre {
+  overflow-wrap: anywhere;
+  border-left: 2px solid var(--line-strong);
+  margin-bottom: 4px;
+  padding-left: 8px;
+  color: var(--text-dim);
+  font: inherit;
+  white-space: pre-wrap;
+}
+
+.chat-outcome {
+  color: var(--text-dim);
+}
+
+.chat-outcome[data-outcome="ok"] {
+  color: var(--ok);
+}
+
+.chat-outcome[data-outcome="failed"] {
+  color: var(--danger);
+}
+
+/* The box has the picture's shape before it loads, so the list can scroll to its true end. */
+.chat-tool img {
+  width: 100%;
+  aspect-ratio: 848 / 480;
+  border-radius: var(--radius);
+}
+
+.chat-approval {
+  border-color: var(--line-strong);
+}
+
+.chat-approval li {
+  overflow-wrap: anywhere;
+}
+
+.chat-answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+}
+
+/* Keeps its height when empty, so the buttons below never move. */
+.chat-note {
+  min-height: 1.4em;
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+}
+
+.chat-compose {
+  display: flex;
+  gap: 4px;
+}
+
+.chat-compose textarea {
+  min-width: 0;
+  flex: 1;
+  border-width: 1px;
+  border-color: var(--line-strong);
+  border-radius: var(--radius);
+  padding: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  resize: none;
+}
+
+.chat-stop:not(:disabled),
+.chat-stop:hover:not(:disabled) {
+  border-color: var(--danger-solid);
+  background: var(--danger-solid);
+}
