@@ -155,3 +155,41 @@
 .notification-pill .icon-button {
   border-radius: 50%;
 }
+
+/* Centred in what the two card columns leave free, and above the map's attribution. On a stage too
+   narrow for that it covers the right column rather than the left one, where Land is. The pill is
+   about 200px wide. */
+.stop-pill {
+  position: absolute;
+  z-index: 5;
+  bottom: 40px;
+  left: min(
+    max(50% + (var(--card-width) - var(--side-card-width)) / 2, var(--card-width) + 2 * var(--gap) + 100px),
+    100% - var(--gap) - 100px
+  );
+  display: flex;
+  width: max-content;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  border-width: 1px;
+  border-color: var(--danger);
+  border-radius: 24px;
+  padding: 0 20px;
+  background: var(--danger-solid);
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+/* The cards stack here. Their padding keeps the stuck command panel, and Land, above the pill. */
+@media (max-width: 760px) {
+  .stop-pill {
+    left: 50%;
+  }
+
+  .stage:has(.stop-pill) .fly {
+    padding-bottom: calc(40px + 44px + var(--gap));
+  }
+}

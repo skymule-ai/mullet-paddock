@@ -30,7 +30,8 @@ function withEvent(items: ChatItem[], event: ChatEvent): ChatItem[] {
     case "error":
       return [...items, { kind: "error", text: event.message }];
     case "stopped":
-      return [...items, { kind: "stopped", text: event.summary }];
+      // A stop that did not reach every drone must not read as done.
+      return [...items, { kind: event.ok ? "stopped" : "error", text: event.summary }];
     case "tool_call":
       return [...items, { kind: "tool", id: event.id, name: event.name, args: event.args }];
     case "tool_result": {

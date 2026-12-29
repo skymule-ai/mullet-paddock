@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AgentMessage, ChatEvent } from "../api/duetto";
 import { pageFromHash, ROUTES } from "../app/routes";
 import { AppShell } from "../components/shell/AppShell";
 import { useChatStore } from "../features/chat/chatStore";
@@ -32,8 +33,13 @@ class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
-  constructor() {
+  onmessage: ((event: { data: string }) => void) | null = null;
+  sent: string[] = [];
+  constructor(readonly url: string) {
     FakeWebSocket.instances.push(this);
+  }
+  send(data: string) {
+    this.sent.push(data);
   }
   close() {
     this.onclose?.();
@@ -48,6 +54,19 @@ function renderShell() {
     </QueryClientProvider>
   );
 }
+
+/** The shell with a chat server that has connected; `say` sends the page one of its messages. */
+function renderWithAgent() {
+  vi.stubEnv("VITE_AGENT_URL", "ws://agent");
+  renderShell();
+  const socket = FakeWebSocket.instances.find(({ url }) => url === "ws://agent")!;
+  act(() => socket.onopen?.());
+  return { socket, say: (message: AgentMessage) => act(() => socket.onmessage?.({ data: JSON.stringify(message) })) };
+}
+
+/** The chat's messages on the notification store, whichever one the pill shows. */
+const notices = () => useNotificationStore.getState().items.map(({ level, message }) => [level, message]);
+const chatButton = () => screen.getByRole("button", { name: "Chat" }) as HTMLButtonElement;
 
 function goTo(hash: string) {
   act(() => {
@@ -66,6 +85,8 @@ describe("routes", () => {
 });
 
 describe("AppShell", () => {
+  const EMPTY_CHAT = useChatStore.getState();
+
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: { "Content-Type": "application/json" } })));
     vi.stubGlobal("WebSocket", FakeWebSocket);
@@ -81,6 +102,7 @@ describe("AppShell", () => {
     useDroneStore.setState({ drones: {}, selectedDroneId: null, websocketConnected: false, events: [] });
     useNotificationStore.setState({ items: [] });
     useBuilderStore.setState({ framework: null, droneId: undefined });
+    useChatStore.setState(EMPTY_CHAT, true);
   });
 
   it("keeps one map across pages and swaps only the cards", () => {
@@ -212,6 +234,68 @@ describe("AppShell", () => {
     fireEvent.click(chat());
     expect(screen.queryByRole("complementary", { name: "Chat" })).toBeNull();
     expect(chat().disabled).toBe(true);
+  });
+
+  it("keeps Stop on every page while the agent is connected, chat closed", () => {
+    const { socket } = renderWithAgent();
+    const stop = () => screen.queryByRole("button", { name: "Stop all drones" });
+
+    expect(screen.queryByRole("complementary", { name: "Chat" })).toBeNull();
+    goTo(ROUTES.plan);
+    fireEvent.click(stop()!);
+    expect(socket.sent).toEqual(['{"type":"stop"}']);
+
+    act(() => socket.onclose?.());
+    expect(stop()).toBeNull();
+  });
+
+  it("has no Stop pill without an agent", () => {
+    vi.stubEnv("VITE_AGENT_URL", "");
+    useChatStore.setState({ connected: true });
+    renderShell();
+
+    expect(screen.queryByRole("button", { name: "Stop all drones" })).toBeNull();
+  });
+
+  it("says how a stop went when the chat is closed, and a failed one even when it is open", () => {
+    const { say } = renderWithAgent();
+
+    say({ type: "history", events: [{ type: "stopped", ok: false, summary: "old" }] });
+    expect(notices()).toEqual([]);
+
+    say({ type: "stopped", ok: true, summary: "uav_1: hold sent\nuav_2: hold sent" });
+    say({ type: "stopped", ok: false, summary: "uav_1: no answer" });
+    expect(notices()).toEqual([
+      ["neutral", "Stopped: uav_1: hold sent; uav_2: hold sent"],
+      ["urgent", "Stop failed: uav_1: no answer"]
+    ]);
+
+    useNotificationStore.setState({ items: [] });
+    fireEvent.click(chatButton());
+    say({ type: "stopped", ok: true, summary: "uav_1: hold sent" });
+    expect(notices()).toEqual([]);
+    say({ type: "stopped", ok: false, summary: "uav_1: no answer" });
+    expect(notices()).toEqual([["urgent", "Stop failed: uav_1: no answer"]]);
+  });
+
+  it("raises a flight waiting for approval while the chat is closed", () => {
+    const { socket, say } = renderWithAgent();
+    const waiting = [["warning", "The chat waits for your approval"]];
+    const request: ChatEvent = { type: "approval", id: "a1", calls: ["takeoff"] };
+
+    say({ type: "history", events: [request] });
+    expect(notices()).toEqual(waiting);
+    fireEvent.click(chatButton());
+    expect(notices()).toEqual([]);
+    fireEvent.click(chatButton());
+    expect(notices()).toEqual(waiting);
+
+    say({ type: "approval_closed", id: "a1", approved: true });
+    expect(notices()).toEqual([]);
+
+    say({ ...request, id: "a2" });
+    act(() => socket.onclose?.());
+    expect(notices()).toEqual([]);
   });
 
   it("shows the Skymule logo", () => {

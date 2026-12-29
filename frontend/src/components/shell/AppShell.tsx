@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { pageFromHash } from "../../app/routes";
 import { useChatStore } from "../../features/chat/chatStore";
 import { useChatLink } from "../../features/chat/useChatLink";
+import { useChatNotices } from "../../features/chat/useChatNotices";
 import { useGatewayLink } from "../../features/drones/useGatewayLink";
 import { ChatPanel } from "../chat/ChatPanel";
 import { FlyPage } from "../fly/FlyPage";
@@ -12,6 +13,7 @@ import { MissionBuilderPage } from "../missions/MissionBuilderPage";
 import { MapTools } from "./MapTools";
 import { NavRail } from "./NavRail";
 import { NotificationPill } from "./NotificationPill";
+import { StopPill } from "./StopPill";
 
 function subscribeToHash(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
@@ -30,9 +32,9 @@ export function AppShell() {
   const [logOpen, setLogOpen] = useState(true);
   // Only the simulated drones have a chat server today, so there is no default.
   const agentUrl: string | undefined = import.meta.env.VITE_AGENT_URL;
-  const sendToChat = useChatLink(agentUrl);
-  const chatConnected = useChatStore((state) => state.connected);
   const [chatOpen, setChatOpen] = useState(false);
+  const sendToChat = useChatLink(agentUrl, useChatNotices(chatOpen));
+  const chatConnected = useChatStore((state) => state.connected);
 
   return (
     <div className="shell" data-page={page} data-chat={chatOpen}>
@@ -48,6 +50,7 @@ export function AppShell() {
         <MapTools map={map} page={page} />
         <NotificationPill />
         {page === "plan" ? <MissionBuilderPage map={map} /> : <FlyPage logOpen={logOpen} />}
+        {agentUrl && chatConnected && <StopPill send={sendToChat} />}
       </main>
       {chatOpen && <ChatPanel send={sendToChat} onClose={() => setChatOpen(false)} />}
     </div>

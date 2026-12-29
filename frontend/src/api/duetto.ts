@@ -11,7 +11,7 @@ export interface ChatModel {
 export type ChatEvent =
   | { type: "user" | "text"; text: string }
   | { type: "error"; message: string }
-  | { type: "stopped"; summary: string }
+  | { type: "stopped"; ok: boolean; summary: string }
   | { type: "tool_call"; id: string; name: string; args: string }
   | { type: "tool_result"; id: string; ok: boolean; summary: string; images: string[] }
   | { type: "approval"; id: string; calls: string[] }
