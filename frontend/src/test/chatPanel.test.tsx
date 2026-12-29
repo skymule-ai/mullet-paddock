@@ -4,6 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatPanel } from "../components/chat/ChatPanel";
 import { useChatStore, type ChatItem } from "../features/chat/chatStore";
 
+// jsdom has the dialog element but cannot open it.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+};
+
 const EMPTY = useChatStore.getState();
 const send = vi.fn();
 const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -81,7 +89,25 @@ describe("ChatPanel", () => {
     expect(screen.getByText("failed")).toBeTruthy();
     show([{ ...LOOK, result: { ok: true, summary: "Picture from uav_1", images: ["data:image/jpeg;base64,AA"] } }]);
     expect(screen.getByText("ok")).toBeTruthy();
-    expect(screen.getByRole("img").getAttribute("src")).toBe("data:image/jpeg;base64,AA");
+    expect(within(button("Picture: Look · uav_1")).getByRole("img").getAttribute("src")).toBe("data:image/jpeg;base64,AA");
+  });
+
+  it("opens a thumbnail at full size, and closes it on the button or the backdrop", () => {
+    show([{ ...LOOK, result: { ok: true, summary: "Picture from uav_1", images: ["data:image/jpeg;base64,AA"] } }]);
+    const viewer = document.querySelector("dialog")!;
+    expect(viewer.open).toBe(false);
+
+    fireEvent.click(button("Picture: Look · uav_1"));
+    expect(viewer.open).toBe(true);
+    expect(within(viewer).getByRole("img").getAttribute("src")).toBe("data:image/jpeg;base64,AA");
+    fireEvent.click(within(viewer).getByRole("img"));
+    expect(viewer.open).toBe(true);
+    fireEvent.click(within(viewer).getByRole("button", { name: "Close picture" }));
+    expect(viewer.open).toBe(false);
+
+    fireEvent.click(button("Picture: Look · uav_1"));
+    fireEvent.click(viewer);
+    expect(viewer.open).toBe(false);
   });
 
   it("shows the model's bold and code, and leaves the operator's text alone", () => {

@@ -8,13 +8,14 @@ import { Card } from "../ui/Card";
 import { IconButton } from "../ui/IconButton";
 import { useFollowNewest } from "../ui/useFollowNewest";
 import { ModelPicker } from "./ModelPicker";
+import { Picture } from "./Picture";
 
 type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 type ApprovalItem = Extract<ChatItem, { kind: "approval" }>;
 
 /**
- * One tool call, said in words, on a line that opens on its name, arguments and result. Pictures
- * always show.
+ * One tool call, said in words, on a line that opens on its name, arguments and result. Its pictures
+ * show as thumbnails under it.
  *
  * @param props.unfinished - What a call without a result is doing.
  */
@@ -36,7 +37,13 @@ function ToolRow({ item, unfinished }: { item: ToolItem; unfinished: "waiting" |
         <pre>{`${item.name} ${item.args}`}</pre>
         {result && <pre>{result.summary}</pre>}
       </details>
-      {result?.images.map((image, index) => <img key={index} src={image} alt={`Picture: ${title}`} />)}
+      {result && result.images.length > 0 && (
+        <div className="chat-pictures">
+          {result.images.map((image, index) => (
+            <Picture key={index} src={image} alt={`Picture: ${title}`} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

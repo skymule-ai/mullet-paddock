@@ -223,11 +223,44 @@
   color: var(--danger);
 }
 
+.chat-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chat-thumbnail {
+  border-radius: var(--radius);
+}
+
 /* The box has the picture's shape before it loads, so the list can scroll to its true end. */
-.chat-tool img {
-  width: 100%;
+.chat-thumbnail img {
+  width: 96px;
   aspect-ratio: 848 / 480;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
+  object-fit: cover;
+}
+
+/* The reset takes the margin that centres a dialog; no `display` here, which would show a closed one. */
+.chat-viewer {
+  margin: auto;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.chat-viewer::backdrop {
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+}
+
+.chat-viewer img {
+  max-width: 90vw;
+  max-height: 85vh;
+}
+
+.chat-viewer .icon-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
 }
 
 .chat-approval {
