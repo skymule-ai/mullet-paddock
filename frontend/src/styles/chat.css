@@ -167,11 +167,15 @@
   border-left-color: var(--warn);
 }
 
-.chat-worked,
+/* The pictures float, so the line sits beside them and the steps, once open, get the full width. */
+.chat-worked {
+  display: flow-root;
+}
+
 .chat-steps {
+  clear: right;
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
 
 .chat-tool,
@@ -247,9 +251,13 @@
 }
 
 .chat-pictures {
+  float: right;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 50%;
+  margin-left: 1ch;
 }
 
 .chat-thumbnail {
@@ -258,7 +266,7 @@
 
 /* The box has the picture's shape before it loads, so the list can scroll to its true end. */
 .chat-thumbnail img {
-  width: 96px;
+  width: 44px;
   aspect-ratio: 848 / 480;
   border-radius: var(--radius);
   object-fit: cover;

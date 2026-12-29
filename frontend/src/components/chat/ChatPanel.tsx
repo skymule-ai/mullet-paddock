@@ -49,7 +49,7 @@ function ToolRow({ item, unfinished }: { item: ToolItem; unfinished: "waiting" |
 const counted = (count: number, what: string) => `${count} ${what}${count === 1 ? "" : "s"}`;
 
 /**
- * A turn's work on one line, which opens on its rows, with its pictures under it.
+ * A turn's work on one line, which opens on its rows, with its pictures small at its right.
  *
  * @param props.running - Whether the line says what is happening now rather than what was done.
  */
@@ -66,13 +66,6 @@ function Worked({ calls, running, children }: { calls: ToolItem[]; running: bool
   else if (pictures.length > 0) line += `, ${counted(pictures.length, "picture")}`;
   return (
     <div className="chat-worked">
-      <details className="chat-fold">
-        <summary>
-          <ChevronRight size={14} />
-          <span className="chat-tool-title">{line}</span>
-        </summary>
-        <div className="chat-steps">{children}</div>
-      </details>
       {pictures.length > 0 && (
         <div className="chat-pictures">
           {pictures.map(({ key, src, alt }) => (
@@ -80,6 +73,13 @@ function Worked({ calls, running, children }: { calls: ToolItem[]; running: bool
           ))}
         </div>
       )}
+      <details className="chat-fold">
+        <summary>
+          <ChevronRight size={14} />
+          <span className="chat-tool-title">{line}</span>
+        </summary>
+        <div className="chat-steps">{children}</div>
+      </details>
     </div>
   );
 }
