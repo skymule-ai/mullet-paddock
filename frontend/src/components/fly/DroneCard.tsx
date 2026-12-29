@@ -1,3 +1,4 @@
+import { droneColor } from "../../features/drones/droneColor";
 import type { DroneStatus } from "../../features/drones/droneTypes";
 import { formatHeartbeatAge, localizationMode } from "../../features/drones/droneUtils";
 import { getStateNode } from "../../features/drones/stateMachine";
@@ -16,7 +17,7 @@ export function DroneCard({ status }: DroneCardProps) {
   return (
     <Card title="Selected" label="Selected drone information">
       <div>
-        <h3 className="drone-name">{status?.id ?? "No drone selected"}</h3>
+        <h3 className="drone-name" style={status ? { color: droneColor(status.id) } : undefined}>{status?.id ?? "No drone selected"}</h3>
         <span className="drone-state" data-testid="drone-state" data-live={Boolean(status)}>
           {stateLabel}
         </span>

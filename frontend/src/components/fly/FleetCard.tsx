@@ -1,3 +1,4 @@
+import { droneColor } from "../../features/drones/droneColor";
 import type { DroneStatus } from "../../features/drones/droneTypes";
 import { formatHeartbeatAge } from "../../features/drones/droneUtils";
 import { Card } from "../ui/Card";
@@ -14,7 +15,7 @@ export function FleetCard({ drones, selectedDroneId, onSelect }: FleetCardProps)
       {drones.length === 0 && <p className="card-empty">No drones discovered</p>}
       {drones.map((drone) => (
         <button type="button" key={drone.id} onClick={() => onSelect(drone.id)} className="fleet-row" aria-pressed={selectedDroneId === drone.id}>
-          <strong>{drone.id}</strong>
+          <strong style={{ color: droneColor(drone.id) }}>{drone.id}</strong>
           <span className="fleet-row-meta">
             <span>heartbeat</span>
             <span>{formatHeartbeatAge(drone.last_heartbeat_age_ms)}</span>

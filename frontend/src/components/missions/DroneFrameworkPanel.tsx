@@ -2,6 +2,7 @@ import { ChevronRight, Copy, Eye, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { gatewayClient } from "../../api/client";
+import { droneColor } from "../../features/drones/droneColor";
 import type { DroneStatus, StoredMission } from "../../features/drones/droneTypes";
 import { FRAMEWORKS, frameworkAvailability, type FrameworkEntry } from "../../features/missions/frameworks";
 
@@ -35,7 +36,7 @@ export function DroneFrameworkPanel({ drones, drone, onSelectDrone, onOpenFramew
               aria-pressed={drone?.id === candidate.id}
               onClick={() => onSelectDrone(candidate.id)}
             >
-              <span>{candidate.id}</span>
+              <span style={{ color: droneColor(candidate.id) }}>{candidate.id}</span>
               <small>{candidate.state}</small>
             </button>
           ))}

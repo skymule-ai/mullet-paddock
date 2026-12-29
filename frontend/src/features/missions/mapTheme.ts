@@ -33,5 +33,20 @@ export const BLOB_COLORS = ["#a78bfa", "#2dd4bf", "#f472b6", "#a3e635", "#22d3ee
 /** A drone's arrow and trail: identity comes from its label, so colour only marks the selected one. */
 export const DRONE = { idle: "#a1a1aa", selected: "#ffffff" } as const;
 
+/**
+ * Skymule, a drone's identity colour (features/drones/droneColor.ts). It grows from the blue and violet
+ * of the chat's light; the first four stay apart for the common kinds of colour blindness (checked by
+ * computation), the rest for normal vision, so a drone's name is always beside its colour.
+ */
+export const SKYMULE = [
+  "#3b82f6", // blue
+  "#d0a2ff", // violet
+  "#22c55e", // green
+  "#ffe45c", // yellow
+  "#f97316", // orange
+  "#ec4899", // pink
+  "#06b6d4" // cyan
+] as const;
+
 /** The 3D gizmo's world axes, in the usual north-red, east-green, up-blue. */
 export const GIZMO = { north: "#f87171", east: "#4ade80", up: "#60a5fa", tip: "#ffffff" } as const;
