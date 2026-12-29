@@ -41,6 +41,19 @@ function ToolRow({ item, unfinished }: { item: ToolItem; unfinished: "waiting" |
   );
 }
 
+/** The model's text with the bold and `code` it likes to use; its lists read well as they are. */
+function ModelText({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).map((part, index) => {
+        // split puts what matched at the odd places; a mark left open is in the text between.
+        if (index % 2 === 0) return part;
+        return part.startsWith("`") ? <code key={index}>{part.slice(1, -1)}</code> : <strong key={index}>{part.slice(2, -2)}</strong>;
+      })}
+    </>
+  );
+}
+
 interface ApprovalCardProps {
   item: ApprovalItem;
   connected: boolean;
@@ -123,7 +136,7 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
       default:
         return (
           <p className="chat-message" data-kind={item.kind}>
-            {item.text}
+            {item.kind === "text" ? <ModelText text={item.text} /> : item.text}
           </p>
         );
     }

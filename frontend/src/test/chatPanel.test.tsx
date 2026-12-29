@@ -84,6 +84,20 @@ describe("ChatPanel", () => {
     expect(screen.getByRole("img").getAttribute("src")).toBe("data:image/jpeg;base64,AA");
   });
 
+  it("shows the model's bold and code, and leaves the operator's text alone", () => {
+    show([
+      { kind: "text", text: "**uav_1**: found `pickup-1`, 2 * 3 ** 4" },
+      { kind: "text", text: "**left open" },
+      { kind: "user", text: "**as typed**" }
+    ]);
+
+    expect(screen.getByText("uav_1").tagName).toBe("STRONG");
+    expect(screen.getByText("pickup-1").tagName).toBe("CODE");
+    expect(screen.getByText(/2 \* 3 \*\* 4/)).toBeTruthy();
+    expect(screen.getByText("**left open")).toBeTruthy();
+    expect(screen.getByText("**as typed**")).toBeTruthy();
+  });
+
   it("lists each model, and says how to load one that is not", () => {
     expect(picker().textContent).toBe("Muse Glimmer 1.530B · Q4_K_XL");
     expect(entries().map((entry) => [entry.textContent, entry.disabled, entry.getAttribute("aria-pressed")])).toEqual([

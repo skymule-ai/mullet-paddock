@@ -14,6 +14,11 @@
   --surface: #0d0e10;
   --surface-raised: #17181b;
   --surface-hover: #222428;
+  /* The chat: a step lighter than the map, and its boxes a step lighter again. */
+  --chat-surface: #1b1d21;
+  --chat-raised: #272a30;
+  --divider: #43464e;
+  --grip: #7a7e88;
   --line: rgba(255, 255, 255, 0.14);
   --line-strong: rgba(255, 255, 255, 0.32);
 
