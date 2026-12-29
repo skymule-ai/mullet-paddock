@@ -1,37 +1,42 @@
-import { OctagonX, Plus, SendHorizontal, X } from "lucide-react";
+import { ChevronRight, Plus, SendHorizontal, X } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 
 import type { ChatCommand } from "../../api/duetto";
 import { useChatStore, type ChatItem } from "../../features/chat/chatStore";
+import { toolTitle } from "../../features/chat/toolText";
 import { Card } from "../ui/Card";
 import { IconButton } from "../ui/IconButton";
 import { useFollowNewest } from "../ui/useFollowNewest";
+import { ModelPicker } from "./ModelPicker";
 
 type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 type ApprovalItem = Extract<ChatItem, { kind: "approval" }>;
 
 /**
- * One tool call on a line that opens on its arguments and result. Pictures always show.
+ * One tool call, said in words, on a line that opens on its name, arguments and result. Pictures
+ * always show.
  *
  * @param props.unfinished - What a call without a result is doing.
  */
 function ToolRow({ item, unfinished }: { item: ToolItem; unfinished: "waiting" | "running" }) {
   const { result } = item;
   const outcome = result ? (result.ok ? "ok" : "failed") : unfinished;
+  const title = toolTitle(item.name, item.args);
   return (
     <div className="chat-tool">
       <details>
         <summary>
-          <b>{item.name}</b>
-          <span className="chat-tool-brief">{result?.summary ?? item.args}</span>
+          <ChevronRight size={14} />
+          <span className="chat-tool-title">{title}</span>
+          <span className="chat-tool-brief">{result?.summary}</span>
           <span className="chat-outcome" data-outcome={outcome}>
             {outcome}
           </span>
         </summary>
-        <pre>{item.args}</pre>
+        <pre>{`${item.name} ${item.args}`}</pre>
         {result && <pre>{result.summary}</pre>}
       </details>
-      {result?.images.map((image, index) => <img key={index} src={image} alt={`Picture from ${item.name} ${item.args}`} />)}
+      {result?.images.map((image, index) => <img key={index} src={image} alt={`Picture: ${title}`} />)}
     </div>
   );
 }
@@ -81,8 +86,7 @@ interface ChatPanelProps {
 
 /**
  * The chat with the model that flies the simulated drones: what was said, the tools it called, and
- * the flights that wait for the operator. Stop is always in the same place, and works while the
- * model does nothing too.
+ * the flights that wait for the operator.
  */
 export function ChatPanel({ send, onClose }: ChatPanelProps) {
   const { connected, offlineReason, models, model, busy, items } = useChatStore();
@@ -92,6 +96,7 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
   // While a flight waits for approval, the calls asked for together with it wait too.
   const asking = items.some((item) => item.kind === "approval" && item.approved === undefined);
   const unfinished = asking ? "waiting" : "running";
+  const working = connected && busy && !asking;
   const canSend = connected && !busy && modelReady && draft.trim() !== "";
 
   function submit(event?: FormEvent) {
@@ -132,13 +137,7 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
   return (
     <aside className="chat" aria-label="Chat">
       <header className="chat-header">
-        <select aria-label="Model" value={model} disabled={!connected || busy} onChange={(event) => send({ type: "model", name: event.target.value })}>
-          {models.map(({ name, ready }) => (
-            <option key={name} value={name} disabled={!ready}>
-              {ready ? name : `${name} (not loaded)`}
-            </option>
-          ))}
-        </select>
+        <ModelPicker models={models} model={model} disabled={!connected || busy} onChoose={(name) => send({ type: "model", name })} />
         <IconButton label="New chat" disabled={!connected || busy} onClick={() => send({ type: "reset" })}>
           <Plus size={16} />
         </IconButton>
@@ -155,15 +154,12 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
       <p className="chat-note" role="status">
         {note}
       </p>
-      <form className="chat-compose" onSubmit={submit}>
-        <textarea aria-label="Message" rows={2} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} />
-        <button type="submit" className="btn btn-primary" aria-label="Send" title="Send" disabled={!canSend}>
+      <form className="chat-compose" data-working={working || undefined} onSubmit={submit}>
+        <textarea aria-label="Message" placeholder="Ask the drones to do something" rows={2} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} />
+        <button type="submit" className="btn btn-primary chat-send" aria-label="Send" title="Send" disabled={!canSend}>
           <SendHorizontal size={16} />
         </button>
       </form>
-      <button type="button" className="btn btn-command chat-stop" disabled={!connected} title="Hold every drone and give up the request" onClick={() => send({ type: "stop" })}>
-        <OctagonX size={18} /> Stop all drones
-      </button>
     </aside>
   );
 }

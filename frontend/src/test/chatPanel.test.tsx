@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatPanel } from "../components/chat/ChatPanel";
@@ -10,17 +10,20 @@ const button = (name: string) => screen.getByRole("button", { name }) as HTMLBut
 const message = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
 const show = (items: ChatItem[], busy = false) => act(() => useChatStore.setState({ items, busy }));
 
-const APPROVAL: ChatItem = { kind: "approval", id: "a1", calls: ["goto(drone='uav_1', target='pickup-1') -> east 10.0, north -8.0, 4.0 m up, heading 90"] };
+const APPROVAL: ChatItem = { kind: "approval", id: "a1", calls: ["uav_1 flies to east 10.0, north -8.0, 4.0 m up"] };
 const LOOK: ChatItem = { kind: "tool", id: "t1", name: "look", args: '{"drone": "uav_1"}' };
+
+const MUSE = { name: "muse15", label: "Muse Glimmer 1.5", detail: "30B · Q4_K_XL", provider: "meta", ready: true };
+const QWEN = { name: "qwen4", label: "Qwen4", detail: "35B A3B · IQ4_XS", provider: "qwen", ready: false };
+const picker = () => document.querySelector(".chat-picker-button") as HTMLButtonElement;
+const entries = () => within(screen.getByRole("group", { name: "Models" })).getAllByRole("button") as HTMLButtonElement[];
+const box = () => message().closest("form")!;
 
 describe("ChatPanel", () => {
   beforeEach(() => {
     useChatStore.setState({
       connected: true,
-      models: [
-        { name: "qwen4", ready: false },
-        { name: "muse15", ready: true }
-      ],
+      models: [QWEN, MUSE],
       model: "muse15"
     });
     render(<ChatPanel send={send} onClose={() => undefined} />);
@@ -67,16 +70,10 @@ describe("ChatPanel", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   });
 
-  it("keeps Stop working whether or not a turn runs", () => {
-    fireEvent.click(button("Stop all drones"));
-    show([APPROVAL], true);
-    fireEvent.click(button("Stop all drones"));
-
-    expect(send.mock.calls).toEqual([[{ type: "stop" }], [{ type: "stop" }]]);
-  });
-
   it("names the outcome of each call and shows its pictures", () => {
     show([LOOK], true);
+    expect(screen.getByText("Look · uav_1")).toBeTruthy();
+    expect(screen.getByText('look {"drone": "uav_1"}')).toBeTruthy();
     expect(screen.getByText("running")).toBeTruthy();
     show([LOOK, APPROVAL], true);
     expect(screen.getByText("waiting")).toBeTruthy();
@@ -87,20 +84,40 @@ describe("ChatPanel", () => {
     expect(screen.getByRole("img").getAttribute("src")).toBe("data:image/jpeg;base64,AA");
   });
 
-  it("offers only the models that are loaded", () => {
-    const options = screen.getAllByRole("option") as HTMLOptionElement[];
-
-    expect(options.map((option) => [option.textContent, option.disabled])).toEqual([
-      ["qwen4 (not loaded)", true],
-      ["muse15", false]
+  it("lists each model, and says how to load one that is not", () => {
+    expect(picker().textContent).toBe("Muse Glimmer 1.530B · Q4_K_XL");
+    expect(entries().map((entry) => [entry.textContent, entry.disabled, entry.getAttribute("aria-pressed")])).toEqual([
+      ["Qwen435B A3B · IQ4_XSNot loaded: make vlm MODEL=qwen4", true, "false"],
+      ["Muse Glimmer 1.530B · Q4_K_XL", false, "true"]
     ]);
   });
 
-  it("can neither send, approve nor stop while offline, and says what to do", () => {
+  it("asks for the model chosen, and none while a turn runs", () => {
+    act(() => useChatStore.setState({ models: [{ ...QWEN, ready: true }, MUSE] }));
+    fireEvent.click(entries()[0]);
+    expect(send.mock.calls).toEqual([[{ type: "model", name: "qwen4" }]]);
+
+    show([], true);
+    expect(picker().disabled).toBe(true);
+    act(() => useChatStore.setState({ models: [], model: "", busy: false }));
+    expect(picker().textContent).toBe("No model");
+  });
+
+  it("lights the box only while the model works and no flight waits", () => {
+    expect(box().hasAttribute("data-working")).toBe(false);
+    show([], true);
+    expect(box().hasAttribute("data-working")).toBe(true);
+    show([APPROVAL], true);
+    expect(box().hasAttribute("data-working")).toBe(false);
+    show([{ ...APPROVAL, approved: true }], true);
+    expect(box().hasAttribute("data-working")).toBe(true);
+  });
+
+  it("can neither send nor approve while offline, and says what to do", () => {
     show([APPROVAL], true);
     act(() => useChatStore.setState({ connected: false, offlineReason: "the chat is open in another window" }));
 
-    expect([button("Send"), button("Approve"), button("Reject"), button("Stop all drones")].every((each) => each.disabled)).toBe(true);
+    expect([button("Send"), button("Approve"), button("Reject"), picker()].every((each) => each.disabled)).toBe(true);
     expect(screen.getByRole("status").textContent).toContain("open in another window. To stop a drone use Hold");
   });
 });

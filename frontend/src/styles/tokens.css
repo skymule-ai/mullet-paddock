@@ -1,5 +1,5 @@
-/* Every colour, size and font in the UI. Colour is reserved for meaning (ok, warn, danger); the
-   primary action is solid white. Colours the map draws itself live in features/missions/mapTheme.ts.
+/* Every colour, size and font in the UI. Colour is reserved for meaning (ok, warn, danger), with one
+   decorative exception (--glow-*); the primary action is solid white. Colours the map draws itself live in features/missions/mapTheme.ts.
    Contrast floors for field use: --text 7:1 and --text-dim 4.5:1 on any surface here. */
 :root {
   color-scheme: dark;
@@ -27,10 +27,16 @@
   --danger-solid: #b91c1c;
   --info: #60a5fa;
 
+  /* Decorative, the one exception to "colour is reserved for meaning": the light that turns around
+     the chat's box while the model works. */
+  --glow-from: #3b82f6;
+  --glow-to: #a855f7;
+
   --primary-bg: #ffffff;
   --primary-text: #000000;
 
   --radius: 3px;
+  --radius-lg: 14px; /* the chat: its box, the operator's bubble, pictures */
   --gap: 10px;
   --rail-width: 52px;
   --card-width: 340px;
