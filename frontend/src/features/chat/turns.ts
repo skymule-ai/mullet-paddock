@@ -34,6 +34,8 @@ function toTurn(entries: Placed[]): ChatTurn {
         return !item.result || item.result.ok;
       case "approval":
         return item.approved !== undefined;
+      case "auto":
+        return true;
       case "text":
         return index < lastStep;
       default:

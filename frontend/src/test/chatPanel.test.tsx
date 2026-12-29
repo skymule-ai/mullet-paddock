@@ -231,4 +231,36 @@ describe("ChatPanel", () => {
     expect([button("Send"), button("Approve"), button("Reject"), picker()].every((each) => each.disabled)).toBe(true);
     expect(screen.getByRole("status").textContent).toContain("open in another window. To stop a drone use Hold");
   });
+
+  it("asks for the mode the operator picks, and shows the one the server says", () => {
+    const select = () => screen.getByRole("combobox", { name: "Approval mode" }) as HTMLSelectElement;
+    expect(select().value).toBe("ask");
+
+    fireEvent.change(select(), { target: { value: "plan" } });
+    expect(send.mock.calls).toEqual([[{ type: "mode", name: "plan" }]]);
+    expect(select().value).toBe("ask");
+
+    act(() => useChatStore.setState({ mode: "risky", busy: true }));
+    expect(select().value).toBe("risky");
+    expect(select().disabled).toBe(true);
+  });
+
+  it("asks for a plan as such, and says why a flight is asked", () => {
+    show([{ ...APPROVAL, plan: true }], true);
+    expect(screen.getByText("Approve this plan?")).toBeTruthy();
+
+    show([{ ...APPROVAL, why: "uav_1 lands away from home\nuav_2 passes close to uav_3" }], true);
+    expect(screen.getByText("Approve this flight?")).toBeTruthy();
+    expect(screen.getByText("Asked because: uav_1 lands away from home; uav_2 passes close to uav_3")).toBeTruthy();
+  });
+
+  it("keeps what flew without asking with the steps, and draws no line for calls that all failed", () => {
+    show([done(LOOK), { kind: "auto", calls: ["uav_1 takes off and hovers at 4 m"], by: "plan" }]);
+    expect(folded("Flying as approved in the plan:")).toBe(true);
+    expect(folded("uav_1 takes off and hovers at 4 m")).toBe(true);
+
+    show([done(LOOK, [], false)]);
+    expect(document.querySelector(".chat-fold")).toBeNull();
+    expect(screen.getByText("failed")).toBeTruthy();
+  });
 });

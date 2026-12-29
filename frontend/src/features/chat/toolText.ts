@@ -11,6 +11,8 @@ function inWords(name: string, { drone, drones, target, heading_deg }: Record<st
       return "Check the drones";
     case "list_objects":
       return "List the objects";
+    case "propose_plan":
+      return "Propose a plan";
     case "look":
       return on("Look", drone);
     case "takeoff":

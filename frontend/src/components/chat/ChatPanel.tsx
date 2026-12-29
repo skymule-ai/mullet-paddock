@@ -1,7 +1,7 @@
 import { ChevronRight, Plus, SendHorizontal, X } from "lucide-react";
 import { Fragment, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
-import type { ChatCommand } from "../../api/duetto";
+import type { ChatCommand, ChatMode } from "../../api/duetto";
 import { useChatStore, type ChatItem } from "../../features/chat/chatStore";
 import { toolTitle } from "../../features/chat/toolText";
 import { groupTurns, type Placed, type ToolItem } from "../../features/chat/turns";
@@ -12,6 +12,12 @@ import { ModelPicker } from "./ModelPicker";
 import { Picture } from "./Picture";
 
 type ApprovalItem = Extract<ChatItem, { kind: "approval" }>;
+
+const MODES: [ChatMode, string][] = [
+  ["ask", "Ask every time"],
+  ["plan", "Approve the plan"],
+  ["risky", "Only risky moves"]
+];
 
 /**
  * One tool call, said in words, on a line that opens on its name, arguments and result.
@@ -97,7 +103,7 @@ interface ApprovalCardProps {
   onAnswer: (approve: boolean) => void;
 }
 
-/** The flights the model asks for. They start only from here, all of them or none. */
+/** The flights, or the plan of them, the model asks for. A yes or a no is for all of it. */
 function ApprovalCard({ item, connected, onAnswer }: ApprovalCardProps) {
   // One answer per request; the server closes it a moment later.
   const [answered, setAnswered] = useState(false);
@@ -108,8 +114,11 @@ function ApprovalCard({ item, connected, onAnswer }: ApprovalCardProps) {
   }
 
   const waiting = item.approved === undefined;
+  const what = item.plan ? "Plan" : "Flight";
+  const title = waiting ? `Approve this ${what.toLowerCase()}?` : `${what} ${item.approved ? "approved" : "not approved"}`;
   return (
-    <Card title={waiting ? "Approve this flight?" : item.approved ? "Flight approved" : "Flight not approved"} label="Flight approval" className="chat-approval">
+    <Card title={title} label={`${what} approval`} className="chat-approval">
+      {item.why && <p className="chat-why">{`Asked because: ${item.why.split("\n").join("; ")}`}</p>}
       <ul>
         {item.calls.map((call, index) => (
           <li key={index}>{call}</li>
@@ -139,7 +148,7 @@ interface ChatPanelProps {
  * into a line per turn, and the flights that wait for the operator.
  */
 export function ChatPanel({ send, onClose }: ChatPanelProps) {
-  const { connected, offlineReason, models, model, busy, items } = useChatStore();
+  const { connected, offlineReason, models, model, mode, busy, items } = useChatStore();
   const [draft, setDraft] = useState("");
   const follow = useFollowNewest<HTMLDivElement>(items);
   const modelReady = models.some(({ name, ready }) => name === model && ready);
@@ -168,6 +177,17 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
         return <ToolRow item={item} unfinished={unfinished} />;
       case "approval":
         return <ApprovalCard item={item} connected={connected} onAnswer={(approve) => send({ type: approve ? "approve" : "reject", id: item.id })} />;
+      case "auto":
+        return (
+          <div className="chat-auto">
+            <p>{item.by === "plan" ? "Flying as approved in the plan:" : "Nothing risky, flying without asking:"}</p>
+            <ul>
+              {item.calls.map((call, index) => (
+                <li key={index}>{call}</li>
+              ))}
+            </ul>
+          </div>
+        );
       case "stopped":
         return <p className="chat-message" data-kind="stopped">{`Stopped\n${item.text}`}</p>;
       default:
@@ -200,21 +220,36 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
       </header>
       <div className="chat-items" role="log" aria-label="Conversation" {...follow}>
         {items.length === 0 && <p className="card-empty">Ask for something: "take off with uav_1", "what do you see?"</p>}
-        {turns.map(({ user, calls, folded, shown }, index) => (
-          <Fragment key={index}>
-            {user && row(user)}
-            {calls.length > 0 && (
-              <Worked calls={calls} running={busy && index === turns.length - 1}>
-                {folded.map(row)}
-              </Worked>
-            )}
-            {shown.map(row)}
-          </Fragment>
-        ))}
+        {turns.map(({ user, calls, folded, shown }, index) => {
+          const running = busy && index === turns.length - 1;
+          // Calls that all failed are on show already: a line would open on nothing.
+          const worked = calls.length > 0 && (running || folded.length > 0 || calls.some((call) => call.result?.images.length));
+          return (
+            <Fragment key={index}>
+              {user && row(user)}
+              {worked && (
+                <Worked calls={calls} running={running}>
+                  {folded.map(row)}
+                </Worked>
+              )}
+              {shown.map(row)}
+            </Fragment>
+          );
+        })}
       </div>
-      <p className="chat-note" role="status">
-        {note}
-      </p>
+      <div className="chat-bar">
+        <p className="chat-note" role="status">
+          {note}
+        </p>
+        {/* The value is the server's: the mode changes only once it says so. */}
+        <select className="chat-mode" aria-label="Approval mode" value={mode} disabled={!connected || busy} onChange={(event) => send({ type: "mode", name: event.target.value as ChatMode })}>
+          {MODES.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
       <form className="chat-compose" data-working={working || undefined} onSubmit={submit}>
         <textarea aria-label="Message" placeholder="Ask the drones to do something" rows={2} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={onKeyDown} />
         <button type="submit" className="btn btn-primary chat-send" aria-label="Send" title="Send" disabled={!canSend}>

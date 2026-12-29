@@ -13,6 +13,9 @@ export interface ChatModel {
   ready: boolean;
 }
 
+/** Which flights wait for the operator: every one, those outside an approved plan, or the risky ones. */
+export type ChatMode = "ask" | "plan" | "risky";
+
 /** What makes up the conversation; the server sends it all again to a page that reconnects. */
 export type ChatEvent =
   | { type: "user" | "text"; text: string }
@@ -20,16 +23,20 @@ export type ChatEvent =
   | { type: "stopped"; ok: boolean; summary: string }
   | { type: "tool_call"; id: string; name: string; args: string }
   | { type: "tool_result"; id: string; ok: boolean; summary: string; images: string[] }
-  | { type: "approval"; id: string; calls: string[] }
+  /** `plan` asks for a whole plan; `why` says why the mode did not let it through. */
+  | { type: "approval"; id: string; calls: string[]; plan?: boolean; why?: string }
+  /** Flights that start without a question, by the mode `by`. */
+  | { type: "auto"; calls: string[]; by: ChatMode }
   | { type: "approval_closed"; id: string; approved: boolean };
 
 export type AgentMessage =
   | ChatEvent
   | { type: "history"; events: ChatEvent[] }
-  | { type: "state"; models: ChatModel[]; model: string; busy: boolean };
+  | { type: "state"; models: ChatModel[]; model: string; mode: ChatMode; busy: boolean };
 
 export type ChatCommand =
   | { type: "user"; text: string }
   | { type: "approve" | "reject"; id: string }
   | { type: "model"; name: string }
+  | { type: "mode"; name: ChatMode }
   | { type: "stop" | "reset" };

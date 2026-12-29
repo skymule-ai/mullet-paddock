@@ -1,13 +1,14 @@
 import { create } from "zustand";
 
-import type { AgentMessage, ChatEvent, ChatModel } from "../../api/duetto";
+import type { AgentMessage, ChatEvent, ChatMode, ChatModel } from "../../api/duetto";
 
 /** One entry of the conversation as it is drawn: a call and its result are one. */
 export type ChatItem =
   | { kind: "user" | "text" | "error" | "stopped"; text: string }
   | { kind: "tool"; id: string; name: string; args: string; result?: { ok: boolean; summary: string; images: string[] } }
   /** `approved` is missing while it waits for the operator. */
-  | { kind: "approval"; id: string; calls: string[]; approved?: boolean };
+  | { kind: "approval"; id: string; calls: string[]; plan?: boolean; why?: string; approved?: boolean }
+  | { kind: "auto"; calls: string[]; by: ChatMode };
 
 interface ChatStoreState {
   connected: boolean;
@@ -15,6 +16,7 @@ interface ChatStoreState {
   offlineReason: string;
   models: ChatModel[];
   model: string;
+  mode: ChatMode;
   busy: boolean;
   /** Oldest first. */
   items: ChatItem[];
@@ -39,7 +41,9 @@ function withEvent(items: ChatItem[], event: ChatEvent): ChatItem[] {
       return items.map((item) => (item.kind === "tool" && item.id === event.id ? { ...item, result: { ok, summary, images } } : item));
     }
     case "approval":
-      return [...items, { kind: "approval", id: event.id, calls: event.calls }];
+      return [...items, { kind: "approval", id: event.id, calls: event.calls, plan: event.plan, why: event.why }];
+    case "auto":
+      return [...items, { kind: "auto", calls: event.calls, by: event.by }];
     case "approval_closed":
       return items.map((item) => (item.kind === "approval" && item.id === event.id ? { ...item, approved: event.approved } : item));
     default:
@@ -54,6 +58,7 @@ export const useChatStore = create<ChatStoreState>((set) => ({
   offlineReason: "",
   models: [],
   model: "",
+  mode: "ask",
   busy: false,
   items: [],
   setConnected: (connected, reason = "") => set({ connected, offlineReason: reason }),
@@ -61,7 +66,7 @@ export const useChatStore = create<ChatStoreState>((set) => ({
     set((state) => {
       switch (message.type) {
         case "state":
-          return { models: message.models, model: message.model, busy: message.busy };
+          return { models: message.models, model: message.model, mode: message.mode, busy: message.busy };
         case "history":
           return { items: message.events.reduce(withEvent, []) };
         default:
