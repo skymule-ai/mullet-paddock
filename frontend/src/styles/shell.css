@@ -97,7 +97,7 @@
   position: absolute;
   z-index: 4;
   right: var(--gap);
-  bottom: 30px;
+  bottom: var(--gap);
   display: flex;
   flex-direction: column;
   gap: 4px;
