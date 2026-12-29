@@ -7,7 +7,7 @@ import type { ActionResponse, DroneCommand } from "../../features/drones/droneTy
 import { CameraCard } from "./CameraCard";
 import { CommandPanel } from "./CommandPanel";
 import { DroneCard } from "./DroneCard";
-import { EventLog } from "./EventLog";
+import { EventLog, type LogSize } from "./EventLog";
 import { FleetCard } from "./FleetCard";
 import { MissionCard } from "./MissionCard";
 import { PositionCard } from "./PositionCard";
@@ -21,8 +21,9 @@ const TAKEOFF_ALTITUDE_M = 2.0;
  * log stays, since a lost drone is when it matters.
  *
  * @param props.logOpen - Whether the event log is showing.
+ * @param props.logSize - What the operator made of the log's size; the whole right column is as wide.
  */
-export function FlyPage({ logOpen }: { logOpen: boolean }) {
+export function FlyPage({ logOpen, logSize, onLogResize }: { logOpen: boolean; logSize: LogSize; onLogResize: (size: LogSize) => void }) {
   const drones = useDroneStore((state) => state.drones);
   const events = useDroneStore((state) => state.events);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
@@ -72,7 +73,7 @@ export function FlyPage({ logOpen }: { logOpen: boolean }) {
       <div className="fly-right">
         <PositionCard status={selectedDrone} />
         {selectedDrone && <MissionCard status={selectedDrone} />}
-        {logOpen && <EventLog events={events} selectedDroneId={selectedDroneId} />}
+        {logOpen && <EventLog events={events} selectedDroneId={selectedDroneId} size={logSize} onResize={onLogResize} />}
       </div>
     </div>
   );

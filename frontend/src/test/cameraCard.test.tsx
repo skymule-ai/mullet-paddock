@@ -62,11 +62,11 @@ describe("the drone camera", () => {
   it("is on the Fly page only when a camera server is configured", () => {
     useDroneStore.setState({ drones: { uav_1: { ...baseStatus, id: "uav_1" } }, selectedDroneId: "uav_1" });
     vi.stubEnv("VITE_CAMERA_URL", "");
-    const { rerender } = render(<FlyPage logOpen />);
+    const { rerender } = render(<FlyPage logOpen logSize={{}} onLogResize={() => undefined} />);
     expect(screen.queryByRole("region", { name: "Drone camera" })).toBeNull();
 
     vi.stubEnv("VITE_CAMERA_URL", "http://cam");
-    rerender(<FlyPage logOpen={false} />);
+    rerender(<FlyPage logOpen={false} logSize={{}} onLogResize={() => undefined} />);
 
     expect(screen.getByRole("region", { name: "Drone camera" })).toBeTruthy();
   });

@@ -25,7 +25,7 @@
 .fly-right {
   right: var(--gap);
   bottom: 76px;
-  width: var(--side-card-width);
+  width: var(--side-width);
 }
 
 .fly .card {
@@ -259,7 +259,9 @@
 }
 
 /* Event log */
+/* The handles lie in the card's padding, since the column clips what sticks out. */
 .fly .event-log {
+  position: relative;
   min-height: 0;
   flex: 0 1 auto;
 }
@@ -313,5 +315,9 @@
     position: static;
     width: auto;
     overflow: visible;
+  }
+
+  .event-log .resize-handle[data-grows="left"] {
+    display: none;
   }
 }

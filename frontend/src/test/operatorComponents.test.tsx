@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommandPanel } from "../components/fly/CommandPanel";
@@ -239,7 +239,7 @@ describe("operator UI components", () => {
   describe("the Fly page", () => {
     const flyWith = (status: typeof baseStatus) => {
       useDroneStore.setState({ drones: { uav_0: status }, selectedDroneId: "uav_0", events: [baseEvent] });
-      render(<FlyPage logOpen />);
+      render(<FlyPage logOpen logSize={{}} onLogResize={() => undefined} />);
     };
 
     it("shows commands, state and events for a selected drone", () => {
@@ -252,7 +252,7 @@ describe("operator UI components", () => {
 
     it("shows no commands or state without a selected drone, but keeps the log", () => {
       useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: null, events: [baseEvent] });
-      render(<FlyPage logOpen />);
+      render(<FlyPage logOpen logSize={{}} onLogResize={() => undefined} />);
 
       expect(screen.queryByRole("region", { name: "Commands" })).toBeNull();
       expect(screen.queryByRole("region", { name: "Drone state machine" })).toBeNull();
@@ -281,7 +281,7 @@ describe("operator UI components", () => {
       useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0", events: [] });
       render(
         <>
-          <FlyPage logOpen={false} />
+          <FlyPage logOpen={false} logSize={{}} onLogResize={() => undefined} />
           <NotificationPill />
         </>
       );
@@ -299,7 +299,7 @@ describe("operator UI components", () => {
         { ...baseEvent, id: "event-3", drone_id: "uav_1", message: "Other drone" }
       ];
       useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0", events: others });
-      render(<FlyPage logOpen />);
+      render(<FlyPage logOpen logSize={{}} onLogResize={() => undefined} />);
 
       const log = within(screen.getByRole("region", { name: "Event Log" }));
       expect(log.getByText("Gateway offline")).toBeTruthy();
@@ -308,16 +308,37 @@ describe("operator UI components", () => {
 
     it("writes each event as one line: time, drone, source, message", () => {
       useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0", events: [{ ...baseEvent, severity: "warning" }] });
-      render(<FlyPage logOpen />);
+      render(<FlyPage logOpen logSize={{}} onLogResize={() => undefined} />);
 
       const line = within(screen.getByRole("region", { name: "Event Log" })).getByRole("listitem");
       expect(line.textContent).toBe("10:00:00Zuav_0gatewayTakeoff complete");
       expect(line.dataset.severity).toBe("warning");
     });
 
+    it("copies the whole log, other drones' events too, and says when the browser refuses", async () => {
+      const writeText = vi.fn(async (_text: string) => undefined);
+      vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+      const other = { ...baseEvent, id: "event-2", drone_id: "uav_1", message: "Other drone" };
+      useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0", events: [baseEvent, other] });
+      render(<FlyPage logOpen logSize={{}} onLogResize={() => undefined} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Copy all, every drone" }));
+      expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+      const lines = writeText.mock.calls[0]![0].split("\n");
+      expect(lines).toHaveLength(2);
+      expect(lines[1]).toContain("uav_1");
+      expect(lines[1]).toContain("Other drone");
+
+      cleanup();
+      writeText.mockRejectedValueOnce(new Error("denied"));
+      render(<FlyPage logOpen logSize={{}} onLogResize={() => undefined} />);
+      fireEvent.click(screen.getByRole("button", { name: "Copy all, every drone" }));
+      await waitFor(() => expect(useNotificationStore.getState().items[0]?.message).toContain("did not allow the copy"));
+    });
+
     it("hides the event log when it is toggled off", () => {
       useDroneStore.setState({ drones: { uav_0: baseStatus }, selectedDroneId: "uav_0", events: [baseEvent] });
-      render(<FlyPage logOpen={false} />);
+      render(<FlyPage logOpen={false} logSize={{}} onLogResize={() => undefined} />);
 
       expect(screen.queryByText("Takeoff complete")).toBeNull();
     });

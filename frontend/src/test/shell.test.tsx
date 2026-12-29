@@ -341,7 +341,39 @@ describe("AppShell", () => {
     press("ArrowLeft");
     fireEvent.click(chatButton());
     fireEvent.click(chatButton());
-    expect(handle().getAttribute("aria-valuenow")).toBe("380");
+    expect(requested()).toBe("380px");
+  });
+
+  it("widens the event log's column and lengthens its lines, within bounds, and keeps them across pages", () => {
+    Object.entries({ ...TOKENS, "--side-card-width": "280px" }).forEach(([name, value]) => document.documentElement.style.setProperty(name, value));
+    renderShell();
+    act(() =>
+      useDroneStore.setState({ events: [{ id: "e", drone_id: "", timestamp: "2026-05-28T10:00:00.000Z", severity: "info", source: "x", message: "y" }] })
+    );
+    const box = (rect: Partial<DOMRect>) => () => rect as DOMRect;
+    const place = (selector: string, rect: Partial<DOMRect>) => (document.querySelector(selector)!.getBoundingClientRect = box(rect));
+    const press = (name: string, key: string) => fireEvent.keyDown(screen.getByRole("separator", { name }), { key });
+    const width = () => document.querySelector<HTMLElement>(".stage")!.style.getPropertyValue("--side-requested");
+    const height = () => document.querySelector<HTMLElement>(".event-lines")!.style.height;
+    place(".fly", { width: 1314 });
+    place(".fly-right", { width: 725, bottom: 700 });
+    place(".event-log", { bottom: 600 });
+    place(".event-lines", { height: 90 });
+
+    press("Resize event log width", "ArrowLeft");
+    expect(width()).toBe("734px");
+    press("Resize event log width", "ArrowRight");
+    expect(width()).toBe("705px");
+    press("Resize event log height", "ArrowDown");
+    expect(height()).toBe("110px");
+    place(".event-lines", { height: 180 });
+    place(".event-log", { bottom: 695 });
+    press("Resize event log height", "ArrowDown");
+    expect(height()).toBe("185px");
+
+    goTo(ROUTES.plan);
+    goTo(ROUTES.fly);
+    expect([width(), height()]).toEqual(["705px", "185px"]);
   });
 
   it("shows the Skymule logo", () => {

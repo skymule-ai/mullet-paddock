@@ -8,6 +8,7 @@ import { useChatNotices } from "../../features/chat/useChatNotices";
 import { useGatewayLink } from "../../features/drones/useGatewayLink";
 import { ChatPanel } from "../chat/ChatPanel";
 import { ChatResizer } from "../chat/ChatResizer";
+import type { LogSize } from "../fly/EventLog";
 import { FlyPage } from "../fly/FlyPage";
 import { DroneMap } from "../map/DroneMap";
 import { MissionBuilderPage } from "../missions/MissionBuilderPage";
@@ -32,6 +33,8 @@ export function AppShell() {
   const gatewayOnline = useGatewayLink();
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [logOpen, setLogOpen] = useState(true);
+  // Here and not in Fly, so that a look at Plan keeps it, and because the Stop pill makes room for it.
+  const [logSize, setLogSize] = useState<LogSize>({});
   // Only the simulated drones have a chat server today, so there is no default.
   const agentUrl: string | undefined = import.meta.env.VITE_AGENT_URL;
   const [chatOpen, setChatOpen] = useState(false);
@@ -49,16 +52,16 @@ export function AppShell() {
         chat={agentUrl ? { open: chatOpen, connected: chatConnected, onToggle: () => setChatOpen(!chatOpen) } : undefined}
         gatewayOnline={gatewayOnline}
       />
-      <main className="stage">
+      <main className="stage" style={{ "--side-requested": logSize.width && `${logSize.width}px` } as CSSProperties}>
         <DroneMap onReady={setMap} />
         <MapTools map={map} page={page} />
         <NotificationPill />
-        {page === "plan" ? <MissionBuilderPage map={map} /> : <FlyPage logOpen={logOpen} />}
+        {page === "plan" ? <MissionBuilderPage map={map} /> : <FlyPage logOpen={logOpen} logSize={logSize} onLogResize={setLogSize} />}
         {agentUrl && chatConnected && <StopPill send={sendToChat} />}
       </main>
       {chatOpen && (
         <>
-          <ChatResizer width={chatWidth} onResize={setChatWidth} />
+          <ChatResizer onResize={setChatWidth} />
           <ChatPanel send={sendToChat} onClose={() => setChatOpen(false)} />
         </>
       )}

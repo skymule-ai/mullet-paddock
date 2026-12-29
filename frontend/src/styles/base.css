@@ -183,6 +183,18 @@ input[type="number"]::-webkit-outer-spin-button {
   background: var(--surface);
 }
 
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* A button beside a title makes the card no taller. */
+.card-header .icon-button {
+  margin: -8px -6px;
+  border-color: transparent;
+}
+
 .card-title,
 .eyebrow {
   color: var(--text-dim);
