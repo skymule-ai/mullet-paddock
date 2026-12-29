@@ -167,10 +167,31 @@
   border-left-color: var(--warn);
 }
 
-.chat-tool {
+.chat-worked,
+.chat-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-tool,
+.chat-fold > summary {
   font-size: var(--text-sm);
 }
 
+.chat-fold > summary {
+  color: var(--text-dim);
+}
+
+/* The model's texts and the answered cards among the rows keep the list's spacing. */
+.chat-steps {
+  gap: var(--gap);
+  border-left: 1px solid var(--line);
+  margin-left: 6px;
+  padding: 6px 0 0 12px;
+}
+
+.chat-fold > summary,
 .chat-tool summary {
   display: flex;
   align-items: center;
@@ -179,11 +200,13 @@
   cursor: pointer;
 }
 
+.chat-fold > summary svg,
 .chat-tool summary svg {
   flex: none;
   color: var(--text-dim);
 }
 
+.chat-fold[open] > summary svg,
 .chat-tool details[open] summary svg {
   transform: rotate(90deg);
 }
@@ -223,11 +246,44 @@
   color: var(--danger);
 }
 
+.chat-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chat-thumbnail {
+  border-radius: var(--radius);
+}
+
 /* The box has the picture's shape before it loads, so the list can scroll to its true end. */
-.chat-tool img {
-  width: 100%;
+.chat-thumbnail img {
+  width: 96px;
   aspect-ratio: 848 / 480;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
+  object-fit: cover;
+}
+
+/* The reset takes the margin that centres a dialog; no `display` here, which would show a closed one. */
+.chat-viewer {
+  margin: auto;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.chat-viewer::backdrop {
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+}
+
+.chat-viewer img {
+  max-width: 90vw;
+  max-height: 85vh;
+}
+
+.chat-viewer .icon-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
 }
 
 .chat-approval {
