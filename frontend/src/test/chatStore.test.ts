@@ -53,10 +53,11 @@ describe("chat store", () => {
 
   it("keeps errors and stops in the conversation, and the state out of it", () => {
     useChatStore.getState().ingest({ type: "error", message: "down" });
-    useChatStore.getState().ingest({ type: "stopped", summary: "uav_1: hold sent" });
+    useChatStore.getState().ingest({ type: "stopped", ok: true, summary: "uav_1: hold sent" });
+    useChatStore.getState().ingest({ type: "stopped", ok: false, summary: "uav_2: no answer" });
     useChatStore.getState().ingest({ type: "state", models: [{ name: "qwen4", ready: true }], model: "qwen4", busy: true });
 
-    expect(items().map((item) => item.kind)).toEqual(["error", "stopped"]);
+    expect(items().map((item) => item.kind)).toEqual(["error", "stopped", "error"]);
     expect(useChatStore.getState()).toMatchObject({ model: "qwen4", busy: true });
   });
 });

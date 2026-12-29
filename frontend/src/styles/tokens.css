@@ -35,7 +35,10 @@
   --rail-width: 52px;
   --card-width: 340px;
   --side-card-width: 280px;
-  --chat-width: 360px;
+  --chat-width: 360px; /* the narrowest the chat gets */
+  /* What widening the chat leaves the map: both card columns, their four gaps and 200px for the Stop
+     pill (340 + 280 + 40 + 200). Plain px, like the two above: ChatResizer.tsx reads them. */
+  --stage-min-width: 860px;
   --control-height: 36px;
   --command-height: 48px;
 }
