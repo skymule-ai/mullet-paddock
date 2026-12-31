@@ -22,8 +22,9 @@ const APPROVAL: ChatItem = { kind: "approval", id: "a1", calls: ["uav_1 flies to
 const LOOK: Extract<ChatItem, { kind: "tool" }> = { kind: "tool", id: "t1", name: "look", args: '{"drone": "uav_1"}' };
 const LOOK_2: Extract<ChatItem, { kind: "tool" }> = { ...LOOK, id: "t2", args: '{"drone": "uav_2"}' };
 
-const MUSE = { name: "muse15", label: "Muse Glimmer 1.5", detail: "30B · Q4_K_XL", provider: "meta", ready: true };
-const QWEN = { name: "qwen4", label: "Qwen4", detail: "35B A3B · IQ4_XS", provider: "qwen", ready: false };
+const MUSE = { name: "muse15", label: "Muse Glimmer 1.5", detail: "30B · Q4_K_XL", provider: "meta", ready: true, loadable: true };
+const QWEN = { name: "qwen4", label: "Qwen4", detail: "35B A3B · IQ4_XS", provider: "qwen", ready: false, loadable: true };
+const LAPTOP = { name: "laptop", label: "Qwen3.5", detail: "4B", provider: "qwen", ready: false, loadable: false };
 const picker = () => document.querySelector(".chat-picker-button") as HTMLButtonElement;
 const entries = () => within(screen.getByRole("group", { name: "Models" })).getAllByRole("button") as HTMLButtonElement[];
 const box = () => message().closest("form")!;
@@ -208,11 +209,13 @@ describe("ChatPanel", () => {
     expect(screen.getByText("**as typed**")).toBeTruthy();
   });
 
-  it("lists each model, and says how to load one that is not", () => {
+  it("lists each model, and says which are not loaded", () => {
+    act(() => useChatStore.setState({ models: [QWEN, MUSE, LAPTOP] }));
     expect(picker().textContent).toBe("Muse Glimmer 1.530B · Q4_K_XL");
     expect(entries().map((entry) => [entry.textContent, entry.disabled, entry.getAttribute("aria-pressed")])).toEqual([
-      ["Qwen435B A3B · IQ4_XSNot loaded: make vlm MODEL=qwen4", true, "false"],
-      ["Muse Glimmer 1.530B · Q4_K_XL", false, "true"]
+      ["Qwen435B A3B · IQ4_XSNot loaded: choose it to load it", false, "false"],
+      ["Muse Glimmer 1.530B · Q4_K_XL", false, "true"],
+      ["Qwen3.54BNot available now", true, "false"]
     ]);
   });
 
@@ -225,6 +228,38 @@ describe("ChatPanel", () => {
     expect(picker().disabled).toBe(true);
     act(() => useChatStore.setState({ models: [], model: "", busy: false }));
     expect(picker().textContent).toBe("No model");
+  });
+
+  it("asks before it loads a model in place of the present one", () => {
+    fireEvent.click(entries()[0]);
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByText(/Muse Glimmer 1.5 is unloaded first/)).toBeTruthy();
+    fireEvent.click(button("Cancel"));
+    expect(screen.queryByRole("button", { name: "Load" })).toBeNull();
+
+    fireEvent.click(entries()[0]);
+    show([], true); // a turn: the server would refuse
+    expect(screen.queryByRole("button", { name: "Load" })).toBeNull();
+    show([]);
+    fireEvent.click(button("Load"));
+    expect(send.mock.calls).toEqual([[{ type: "load", name: "qwen4" }]]);
+    expect(screen.queryByRole("button", { name: "Load" })).toBeNull();
+  });
+
+  it("says that a model is loading, and sends nothing meanwhile", () => {
+    fireEvent.change(message(), { target: { value: "decolla" } });
+    act(() => useChatStore.setState({ loading: "qwen4" }));
+    expect(screen.getByRole("status").textContent).toContain("Loading Qwen4");
+    expect([picker().disabled, button("Send").disabled]).toEqual([true, true]);
+    fireEvent.keyDown(message(), { key: "Enter" });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("loads at once when no model is there, the last one too", () => {
+    act(() => useChatStore.setState({ models: [QWEN, { ...MUSE, ready: false }] }));
+    expect(screen.getByRole("status").textContent).toContain("No model is loaded");
+    fireEvent.click(entries()[1]);
+    expect(send.mock.calls).toEqual([[{ type: "load", name: "muse15" }]]);
   });
 
   it("lights the box only while the model works and no flight waits", () => {

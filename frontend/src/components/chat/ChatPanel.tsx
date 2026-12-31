@@ -1,7 +1,7 @@
 import { ChevronRight, Plus, SendHorizontal, X } from "lucide-react";
 import { Fragment, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
-import type { ChatCommand, ChatMode } from "../../api/duetto";
+import type { ChatCommand, ChatMode, ChatModel } from "../../api/duetto";
 import { planOnMap, useChatStore, type ApprovalItem, type ChatItem } from "../../features/chat/chatStore";
 import { toolTitle } from "../../features/chat/toolText";
 import { groupTurns, type Placed, type ToolItem } from "../../features/chat/turns";
@@ -169,6 +169,23 @@ function ApprovalCard({ item, connected, onAnswer }: ApprovalCardProps) {
   );
 }
 
+/** Loading takes the present model away and lasts a while, so it is asked first. */
+function LoadCard({ model, present, onAnswer }: { model: ChatModel; present: ChatModel; onAnswer: (load: boolean) => void }) {
+  return (
+    <Card title={`Load ${model.label}?`} className="chat-approval">
+      <p className="chat-why">{`${present.label} is unloaded first, and nobody answers until ${model.label} is ready: a minute or more. Every drone has to be on the ground.`}</p>
+      <div className="chat-answers">
+        <button type="button" className="btn" onClick={() => onAnswer(false)}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn-primary" onClick={() => onAnswer(true)}>
+          Load
+        </button>
+      </div>
+    </Card>
+  );
+}
+
 interface ChatPanelProps {
   send: (command: ChatCommand) => void;
   onClose: () => void;
@@ -179,10 +196,14 @@ interface ChatPanelProps {
  * into a line per turn, and the flights that wait for the operator.
  */
 export function ChatPanel({ send, onClose }: ChatPanelProps) {
-  const { connected, offlineReason, models, model, mode, busy, items } = useChatStore();
+  const { connected, offlineReason, models, model, mode, busy, loading, items } = useChatStore();
   const [draft, setDraft] = useState("");
   const follow = useFollowNewest<HTMLDivElement>(items);
-  const modelReady = models.some(({ name, ready }) => name === model && ready);
+  const [wanted, setWanted] = useState<ChatModel | null>(null);
+  const present = models.find(({ name }) => name === model);
+  const modelReady = Boolean(present?.ready) && !loading;
+  // Not shown while the server would refuse it, or when no model would be lost.
+  const toLoad = connected && !busy && modelReady ? wanted : null;
   // While a flight waits for approval, the calls asked for together with it wait too.
   const asking = items.some((item) => item.kind === "approval" && item.approved === undefined);
   const unfinished = asking ? "waiting" : "running";
@@ -194,6 +215,18 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
     if (!canSend) return;
     send({ type: "user", text: draft.trim() });
     setDraft("");
+  }
+
+  function choose(chosen: ChatModel) {
+    // With nothing loaded there is nothing to lose.
+    if (!chosen.ready && modelReady) return setWanted(chosen);
+    setWanted(null);
+    send({ type: chosen.ready ? "model" : "load", name: chosen.name });
+  }
+
+  function answerLoad(load: boolean) {
+    if (load && toLoad) send({ type: "load", name: toLoad.name });
+    setWanted(null);
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -235,13 +268,14 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
 
   let note = "";
   if (!connected) note = `Chat offline${offlineReason && `: ${offlineReason}`}. To stop a drone use Hold in Fly.`;
-  else if (!modelReady) note = "No model is loaded: run make vlm in mullet-duetto.";
+  else if (loading) note = `Loading ${models.find(({ name }) => name === loading)?.label ?? loading}: it can take a minute or more.`;
+  else if (!modelReady) note = "No model is loaded: choose one above.";
   else if (busy) note = asking ? "Waiting for your answer" : "Working...";
 
   return (
     <aside className="chat" aria-label="Chat">
       <header className="chat-header">
-        <ModelPicker models={models} model={model} disabled={!connected || busy} onChoose={(name) => send({ type: "model", name })} />
+        <ModelPicker models={models} model={model} disabled={!connected || busy || loading !== null} onChoose={choose} />
         <IconButton label="New chat" disabled={!connected || busy} onClick={() => send({ type: "reset" })}>
           <Plus size={16} />
         </IconButton>
@@ -268,6 +302,7 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
           );
         })}
       </div>
+      {toLoad && present && <LoadCard model={toLoad} present={present} onAnswer={answerLoad} />}
       <div className="chat-bar">
         <p className="chat-note" role="status">
           {note}
