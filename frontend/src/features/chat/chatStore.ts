@@ -1,14 +1,26 @@
 import { create } from "zustand";
 
-import type { AgentMessage, ChatEvent, ChatMode, ChatModel } from "../../api/duetto";
+import type { AgentMessage, ChatEvent, ChatMode, ChatModel, PlanStep, PlanStepState } from "../../api/duetto";
 
 /** One entry of the conversation as it is drawn: a call and its result are one. */
 export type ChatItem =
   | { kind: "user" | "text" | "error" | "stopped"; text: string }
   | { kind: "tool"; id: string; name: string; args: string; result?: { ok: boolean; summary: string; images: string[] } }
   /** `approved` is missing while it waits for the operator. */
-  | { kind: "approval"; id: string; calls: string[]; plan?: boolean; why?: string; approved?: boolean }
+  | {
+      kind: "approval";
+      id: string;
+      calls: string[];
+      plan?: boolean;
+      why?: string;
+      approved?: boolean;
+      steps?: (PlanStep | null)[];
+      /** By line: a step without one is still to come. */
+      states?: Record<number, PlanStepState>;
+    }
   | { kind: "auto"; calls: string[]; by: ChatMode };
+
+export type ApprovalItem = Extract<ChatItem, { kind: "approval" }>;
 
 interface ChatStoreState {
   connected: boolean;
@@ -20,6 +32,9 @@ interface ChatStoreState {
   busy: boolean;
   /** Oldest first. */
   items: ChatItem[];
+  /** The line of the plan on the map that the operator points at, in the chat or on the map. */
+  litLine: number | null;
+  setLitLine: (line: number | null) => void;
   setConnected: (connected: boolean, reason?: string) => void;
   ingest: (message: AgentMessage) => void;
 }
@@ -41,7 +56,13 @@ function withEvent(items: ChatItem[], event: ChatEvent): ChatItem[] {
       return items.map((item) => (item.kind === "tool" && item.id === event.id ? { ...item, result: { ok, summary, images } } : item));
     }
     case "approval":
-      return [...items, { kind: "approval", id: event.id, calls: event.calls, plan: event.plan, why: event.why }];
+      return [...items, { kind: "approval", id: event.id, calls: event.calls, plan: event.plan, why: event.why, steps: event.steps }];
+    case "plan_step": {
+      const at = items.map((item) => item.kind === "approval" && item.plan && item.approved).lastIndexOf(true);
+      return items.map((item, index) =>
+        index === at && item.kind === "approval" ? { ...item, states: { ...item.states, [event.line]: event.state } } : item
+      );
+    }
     case "auto":
       return [...items, { kind: "auto", calls: event.calls, by: event.by }];
     case "approval_closed":
@@ -50,6 +71,13 @@ function withEvent(items: ChatItem[], event: ChatEvent): ChatItem[] {
       // A newer server may send more than this page knows.
       return items;
   }
+}
+
+/** The plan to draw on the map: the one that waits for an answer, or the one being flown. */
+export function planOnMap({ items, busy }: Pick<ChatStoreState, "items" | "busy">): ApprovalItem | undefined {
+  if (!busy) return undefined;
+  const plan = items.slice(items.map(({ kind }) => kind).lastIndexOf("user") + 1).filter((item): item is ApprovalItem => item.kind === "approval" && Boolean(item.plan)).pop();
+  return plan?.approved === false ? undefined : plan;
 }
 
 /** The conversation, exactly as the server tells it: nothing is added here before it says so. */
@@ -61,6 +89,8 @@ export const useChatStore = create<ChatStoreState>((set) => ({
   mode: "ask",
   busy: false,
   items: [],
+  litLine: null,
+  setLitLine: (litLine) => set({ litLine }),
   setConnected: (connected, reason = "") => set({ connected, offlineReason: reason }),
   ingest: (message) =>
     set((state) => {

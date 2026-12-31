@@ -9,6 +9,7 @@ import { formatDms } from "../../features/drones/droneUtils";
 import { mapStyle } from "../../features/missions/mapStyle";
 import { fitFleet, hasPosition } from "./fitFleet";
 import { placeLabel } from "./placeLabel";
+import { drawPlan } from "./planLayer";
 
 const TRAIL_LAYER = "drone-trails";
 // Plain arrowhead, tip up (north); each marker rotates it by the drone's heading.
@@ -181,6 +182,7 @@ export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) 
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": ["get", "color"], "line-width": ["get", "width"] }
       });
+      erasePlan = drawPlan(map);
       schedule();
       onReadyRef.current?.(map);
     });
@@ -192,10 +194,12 @@ export function DroneMap({ onReady }: { onReady?: (map: MapLibreMap) => void }) 
       if (event.originalEvent) movedByOperator = true;
     });
     const unsubscribe = useDroneStore.subscribe(schedule);
+    let erasePlan = () => {};
     schedule();
 
     return () => {
       unsubscribe();
+      erasePlan();
       cancelAnimationFrame(frame);
       map.remove();
     };
