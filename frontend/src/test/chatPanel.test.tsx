@@ -22,9 +22,10 @@ const APPROVAL: ChatItem = { kind: "approval", id: "a1", calls: ["uav_1 flies to
 const LOOK: Extract<ChatItem, { kind: "tool" }> = { kind: "tool", id: "t1", name: "look", args: '{"drone": "uav_1"}' };
 const LOOK_2: Extract<ChatItem, { kind: "tool" }> = { ...LOOK, id: "t2", args: '{"drone": "uav_2"}' };
 
-const MUSE = { name: "muse15", label: "Muse Glimmer 1.5", detail: "30B · Q4_K_XL", provider: "meta", ready: true, loadable: true };
-const QWEN = { name: "qwen4", label: "Qwen4", detail: "35B A3B · IQ4_XS", provider: "qwen", ready: false, loadable: true };
-const LAPTOP = { name: "laptop", label: "Qwen3.5", detail: "4B", provider: "qwen", ready: false, loadable: false };
+const MUSE = { name: "muse15", label: "Muse Glimmer 1.5", detail: "30B · Q4_K_XL", provider: "meta", ready: true, loadable: true, outside: null };
+const QWEN = { name: "qwen4", label: "Qwen4", detail: "35B A3B · IQ4_XS", provider: "qwen", ready: false, loadable: true, outside: null };
+const LAPTOP = { name: "laptop", label: "Qwen3.5", detail: "4B", provider: "qwen", ready: false, loadable: false, outside: null };
+const GEMINI = { name: "gemini", label: "Gemini", detail: "Google", provider: "google", ready: true, loadable: false, outside: "api.example" };
 const picker = () => document.querySelector(".chat-picker-button") as HTMLButtonElement;
 const entries = () => within(screen.getByRole("group", { name: "Models" })).getAllByRole("button") as HTMLButtonElement[];
 const box = () => message().closest("form")!;
@@ -253,6 +254,28 @@ describe("ChatPanel", () => {
     expect([picker().disabled, button("Send").disabled]).toEqual([true, true]);
     fireEvent.keyDown(message(), { key: "Enter" });
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("says where the chat goes before it takes up an outside model, even with none loaded", () => {
+    for (const ready of [true, false]) {
+      act(() => useChatStore.setState({ models: [{ ...MUSE, ready }, GEMINI] }));
+      fireEvent.click(entries()[1]);
+      expect(send).not.toHaveBeenCalled();
+      expect(screen.getByText(/all of it so far.*every picture of the drones, goes to api.example/)).toBeTruthy();
+      fireEvent.click(button("Cancel"));
+      expect(send).not.toHaveBeenCalled();
+    }
+    fireEvent.click(entries()[1]);
+    fireEvent.click(within(screen.getByRole("region", { name: "Send the chat to Gemini?" })).getByRole("button", { name: "Send" }));
+    expect(send.mock.calls).toEqual([[{ type: "model", name: "gemini", consent: true }]]);
+  });
+
+  it("keeps saying that the chat goes outside, and that a key is missing", () => {
+    act(() => useChatStore.setState({ models: [MUSE, GEMINI], model: "gemini" }));
+    expect(screen.getByRole("status").textContent).toBe("This chat goes to api.example.");
+    act(() => useChatStore.setState({ models: [MUSE, { ...GEMINI, ready: false }], model: "muse15" }));
+    expect([entries()[1].textContent, entries()[1].disabled]).toEqual(["GeminiGoogleOutside our networkNeeds a key that works", true]);
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 
   it("loads at once when no model is there, the last one too", () => {

@@ -55,7 +55,7 @@ describe("chat store", () => {
     useChatStore.getState().ingest({ type: "error", message: "down" });
     useChatStore.getState().ingest({ type: "stopped", ok: true, summary: "uav_1: hold sent" });
     useChatStore.getState().ingest({ type: "stopped", ok: false, summary: "uav_2: no answer" });
-    useChatStore.getState().ingest({ type: "state", models: [{ name: "qwen4", label: "Qwen4", detail: "35B A3B · IQ4_XS", provider: "qwen", ready: true, loadable: true }], model: "qwen4", mode: "plan", busy: true, loading: "muse15" });
+    useChatStore.getState().ingest({ type: "state", models: [{ name: "qwen4", label: "Qwen4", detail: "35B A3B · IQ4_XS", provider: "qwen", ready: true, loadable: true, outside: null }], model: "qwen4", mode: "plan", busy: true, loading: "muse15" });
 
     expect(items().map((item) => item.kind)).toEqual(["error", "stopped", "error"]);
     expect(useChatStore.getState()).toMatchObject({ model: "qwen4", mode: "plan", busy: true, loading: "muse15" });

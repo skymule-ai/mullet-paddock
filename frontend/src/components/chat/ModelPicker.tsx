@@ -47,7 +47,7 @@ export function ModelPicker({ models, model, disabled, onChoose }: ModelPickerPr
       </button>
       <div ref={menu} id={id} className="chat-menu" role="group" aria-label="Models" {...{ popover: "auto" }}>
         {models.map((each) => {
-          const { name, label, detail, provider, ready, loadable } = each;
+          const { name, label, detail, provider, ready, loadable, outside } = each;
           return (
             <button
               key={name}
@@ -61,7 +61,8 @@ export function ModelPicker({ models, model, disabled, onChoose }: ModelPickerPr
               <span className="chat-menu-text">
                 {label}
                 <span>{detail}</span>
-                {!ready && <span>{loadable ? "Not loaded: choose it to load it" : "Not available now"}</span>}
+                {outside && <span>Outside our network</span>}
+                {!ready && <span>{outside ? "Needs a key that works" : loadable ? "Not loaded: choose it to load it" : "Not available now"}</span>}
               </span>
               {name === model && <Check size={16} />}
             </button>
