@@ -2,7 +2,7 @@ import { ChevronRight, Plus, SendHorizontal, X } from "lucide-react";
 import { Fragment, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import type { ChatCommand, ChatMode, ChatModel } from "../../api/duetto";
-import { planOnMap, useChatStore, type ApprovalItem, type ChatItem } from "../../features/chat/chatStore";
+import { flightsOnMap, useChatStore, type ApprovalItem, type ChatItem } from "../../features/chat/chatStore";
 import { toolTitle } from "../../features/chat/toolText";
 import { groupTurns, type Placed, type ToolItem } from "../../features/chat/turns";
 import { Card } from "../ui/Card";
@@ -125,8 +125,8 @@ function ApprovalCard({ item, connected, onAnswer }: ApprovalCardProps) {
     onAnswer(approve);
   }
 
-  // Only the lines of the plan that is on the map point at something there.
-  const onMap = useChatStore((state) => planOnMap(state) === item);
+  // Only the lines of what is on the map point at something there.
+  const onMap = useChatStore((state) => flightsOnMap(state) === item);
   const litLine = useChatStore((state) => (onMap ? state.litLine : null));
   const setLitLine = useChatStore((state) => state.setLitLine);
   const waiting = item.approved === undefined;

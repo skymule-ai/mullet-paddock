@@ -20,7 +20,7 @@ export interface ChatModel {
 /** Which flights wait for the operator: every one, those outside an approved plan, or the risky ones. */
 export type ChatMode = "ask" | "plan" | "risky";
 
-/** A flight of a plan as the map draws it. */
+/** A flight as the map draws it. */
 export interface PlanStep {
   drone: string;
   tool: string;
@@ -39,13 +39,13 @@ export type ChatEvent =
   | { type: "tool_result"; id: string; ok: boolean; summary: string; images: string[] }
   /**
    * `plan` asks for a whole plan; `why` says why the mode did not let it through. `steps` follows
-   * `calls`, with null for a line that is not of the plan.
+   * `calls`, with null for a line that is no flight or not of the plan. It is empty while another plan is under way.
    */
   | { type: "approval"; id: string; calls: string[]; plan?: boolean; why?: string; steps?: (PlanStep | null)[] }
-  /** How far the step on that line, from 0, of the last approved plan is. */
+  /** How far the flight on that line, from 0, is: of the last allowed request with steps. */
   | { type: "plan_step"; line: number; state: PlanStepState }
   /** Flights that start without a question, by the mode `by`. */
-  | { type: "auto"; calls: string[]; by: ChatMode }
+  | { type: "auto"; calls: string[]; by: ChatMode; steps?: (PlanStep | null)[] }
   | { type: "approval_closed"; id: string; approved: boolean };
 
 export type AgentMessage =
