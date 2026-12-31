@@ -310,6 +310,29 @@
   line-height: 1.6;
 }
 
+.chat-step {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+}
+
+.chat-step:hover,
+.chat-step[aria-pressed="true"] {
+  text-decoration: underline;
+}
+
+.chat-approval li[data-state="done"] {
+  color: var(--text-dim);
+}
+
+.chat-approval li[data-state="flying"] {
+  font-weight: 700;
+}
+
+.chat-approval li[data-state="failed"] {
+  text-decoration: line-through;
+}
+
 .chat-answers {
   display: grid;
   grid-template-columns: 1fr 1fr;

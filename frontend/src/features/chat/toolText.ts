@@ -3,7 +3,7 @@
 const isName = (value: unknown): value is string => typeof value === "string" && value !== "";
 
 /** Nothing for a tool this page does not know, or arguments that are not as expected. */
-function inWords(name: string, { drone, drones, target, heading_deg }: Record<string, unknown>): string | undefined {
+function inWords(name: string, { drone, drones, target, heading_deg, object_id }: Record<string, unknown>): string | undefined {
   const on = (verb: string, who: unknown) => (isName(who) ? `${verb} · ${who}` : undefined);
   const all = Array.isArray(drones) && drones.every(isName) ? drones.join(", ") : undefined;
   switch (name) {
@@ -11,6 +11,10 @@ function inWords(name: string, { drone, drones, target, heading_deg }: Record<st
       return "Check the drones";
     case "list_objects":
       return "List the objects";
+    case "check_object":
+      return on("Check", object_id);
+    case "survey_area":
+      return on("Sweep the place", all);
     case "propose_plan":
       return "Propose a plan";
     case "look":

@@ -2,7 +2,7 @@ import { ChevronRight, Plus, SendHorizontal, X } from "lucide-react";
 import { Fragment, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import type { ChatCommand, ChatMode } from "../../api/duetto";
-import { useChatStore, type ChatItem } from "../../features/chat/chatStore";
+import { planOnMap, useChatStore, type ApprovalItem, type ChatItem } from "../../features/chat/chatStore";
 import { toolTitle } from "../../features/chat/toolText";
 import { groupTurns, type Placed, type ToolItem } from "../../features/chat/turns";
 import { Card } from "../ui/Card";
@@ -10,8 +10,6 @@ import { IconButton } from "../ui/IconButton";
 import { useFollowNewest } from "../ui/useFollowNewest";
 import { ModelPicker } from "./ModelPicker";
 import { Picture } from "./Picture";
-
-type ApprovalItem = Extract<ChatItem, { kind: "approval" }>;
 
 const MODES: [ChatMode, string][] = [
   ["ask", "Ask every time"],
@@ -113,6 +111,10 @@ function ApprovalCard({ item, connected, onAnswer }: ApprovalCardProps) {
     onAnswer(approve);
   }
 
+  // Only the lines of the plan that is on the map point at something there.
+  const onMap = useChatStore((state) => planOnMap(state) === item);
+  const litLine = useChatStore((state) => (onMap ? state.litLine : null));
+  const setLitLine = useChatStore((state) => state.setLitLine);
   const waiting = item.approved === undefined;
   const what = item.plan ? "Plan" : "Flight";
   const title = waiting ? `Approve this ${what.toLowerCase()}?` : `${what} ${item.approved ? "approved" : "not approved"}`;
@@ -120,9 +122,24 @@ function ApprovalCard({ item, connected, onAnswer }: ApprovalCardProps) {
     <Card title={title} label={`${what} approval`} className="chat-approval">
       {item.why && <p className="chat-why">{`Asked because: ${item.why.split("\n").join("; ")}`}</p>}
       <ul>
-        {item.calls.map((call, index) => (
-          <li key={index}>{call}</li>
-        ))}
+        {item.calls.map((call, index) =>
+          onMap && item.steps?.[index]?.path.length ? (
+            <li key={index} data-state={item.states?.[index]}>
+              <button
+                type="button"
+                className="chat-step"
+                aria-pressed={litLine === index}
+                onClick={() => setLitLine(litLine === index ? null : index)}
+              >
+                {call}
+              </button>
+            </li>
+          ) : (
+            <li key={index} data-state={item.states?.[index]}>
+              {call}
+            </li>
+          )
+        )}
       </ul>
       {waiting && (
         <div className="chat-answers">

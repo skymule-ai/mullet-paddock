@@ -235,3 +235,44 @@
   cursor: ns-resize;
   pointer-events: auto;
 }
+
+/* The numbers of the plan's steps, side by side where several end in the same place. */
+.plan-marker {
+  display: flex;
+  gap: 2px;
+}
+
+.shell[data-page="plan"] .plan-marker {
+  pointer-events: none;
+}
+
+.plan-marker button {
+  min-width: 22px;
+  height: 22px;
+  border: 2px solid var(--drone-color);
+  border-radius: 11px;
+  padding: 0 4px;
+  background: #000000;
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.plan-marker button[data-state="flying"] {
+  background: var(--drone-color);
+  color: #000000;
+}
+
+.plan-marker button[data-state="done"] {
+  opacity: 0.55;
+}
+
+.plan-marker button[data-state="failed"] {
+  border-style: dashed;
+  text-decoration: line-through;
+}
+
+.plan-marker button[aria-pressed="true"] {
+  outline: 2px solid #ffffff;
+  opacity: 1;
+}
