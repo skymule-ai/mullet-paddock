@@ -1,7 +1,7 @@
 import { type GeoJSONSource, type LineLayerSpecification, type Map as MapLibreMap, Marker } from "maplibre-gl";
 
 import type { PlanStep, PlanStepState } from "../../api/duetto";
-import { planOnMap, useChatStore, type ApprovalItem } from "../../features/chat/chatStore";
+import { flightsOnMap, useChatStore, type FlightsItem } from "../../features/chat/chatStore";
 import { droneColor } from "../../features/drones/droneColor";
 
 const LAYER = "plan";
@@ -15,8 +15,8 @@ interface Drawn extends PlanStep {
   state: State;
 }
 
-/** The steps of a plan that have a place. After a failure the plan is over: what was to come goes. */
-export function drawnSteps({ steps = [], states = {} }: ApprovalItem): Drawn[] {
+/** The flights that have a place. After a failure a plan is over: what was to come goes. */
+export function drawnSteps({ steps = [], states = {} }: FlightsItem): Drawn[] {
   const over = Object.values(states).includes("failed");
   return steps.flatMap((step, line) => {
     const state = (states[line] ?? "next") as State;
@@ -45,7 +45,7 @@ function createMarker(steps: Drawn[], litLine: number | null): HTMLElement {
     button.textContent = String(line + 1);
     button.dataset.state = state;
     button.style.setProperty("--drone-color", droneColor(drone));
-    button.setAttribute("aria-label", `Step ${line + 1} of the plan, ${drone}`);
+    button.setAttribute("aria-label", `Flight ${line + 1}, ${drone}`);
     button.setAttribute("aria-pressed", String(line === litLine));
     button.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -57,7 +57,7 @@ function createMarker(steps: Drawn[], litLine: number | null): HTMLElement {
 }
 
 /**
- * Draw the plan of the chat, a line per flight and a number where it ends, and keep it up to date.
+ * Draw the flights of the chat, a line each and a number where it ends, and keep it up to date.
  *
  * @param map - A map whose style has loaded.
  * @returns What stops it; the map takes the lines away with itself.
@@ -78,14 +78,14 @@ export function drawPlan(map: MapLibreMap): () => void {
   map.addLayer({ id: `${LAYER}-next`, type: "line", source: LAYER, filter: ["==", ["get", "state"], "next"], paint: { ...paint, "line-dasharray": [2, 2] } });
 
   let markers: Marker[] = [];
-  let drawn: { plan?: ApprovalItem; litLine: number | null } = { litLine: null };
+  let drawn: { plan?: FlightsItem; litLine: number | null } = { litLine: null };
   const render = () => {
     const state = useChatStore.getState();
-    const plan = planOnMap(state);
+    const plan = flightsOnMap(state);
     const { litLine } = state;
     if (plan === drawn.plan && litLine === drawn.litLine) return;
-    if (plan?.id !== drawn.plan?.id && litLine !== null) {
-      // Another plan: the line pointed at was of the one before.
+    if (plan?.steps !== drawn.plan?.steps && litLine !== null) {
+      // Another request: the line pointed at was of the one before.
       state.setLitLine(null);
       return;
     }

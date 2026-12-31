@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatEvent, PlanStep } from "../api/duetto";
 import { drawPlan } from "../components/map/planLayer";
-import { planOnMap, useChatStore } from "../features/chat/chatStore";
+import { flightsOnMap, useChatStore } from "../features/chat/chatStore";
 import { toolTitle } from "../features/chat/toolText";
 
 const fake = vi.hoisted(() => ({ markers: [] as { element: HTMLElement; at: [number, number]; removed: boolean }[] }));
@@ -48,7 +48,7 @@ const busy = (now: boolean) => useChatStore.setState({ busy: now });
 const shown = () => fake.markers.filter(({ removed }) => !removed).map(({ element }) => [...element.querySelectorAll("button")]);
 const numbers = () => shown().map((buttons) => buttons.map((button) => `${button.textContent} ${button.dataset.state}`));
 
-describe("the plan on the map", () => {
+describe("the flights on the map", () => {
   let erase = () => {};
   beforeEach(() => {
     fake.markers.length = 0;
@@ -88,7 +88,26 @@ describe("the plan on the map", () => {
     expect(numbers()).toEqual([]);
     useChatStore.setState({ items: [] });
     tell({ type: "user", text: "go" }, PLAN, { type: "approval_closed", id: "a", approved: true }, { type: "user", text: "and now" });
-    expect(planOnMap(useChatStore.getState())).toBeUndefined();
+    expect(flightsOnMap(useChatStore.getState())).toBeUndefined();
+  });
+
+  it("shows and follows a sweep that is no plan, asked or not", () => {
+    const steps: PlanStep[] = [{ drone: "uav_1", tool: "survey_area", path: [HOME, FAR] }];
+    erase = drawPlan(map);
+    tell({ type: "user", text: "scan" }, { type: "approval", id: "s", calls: ["uav_1 sweeps"], plan: false, steps });
+    expect(numbers()).toEqual([["1 next"]]);
+    tell({ type: "approval_closed", id: "s", approved: true }, { type: "plan_step", line: 0, state: "flying" });
+    expect(numbers()).toEqual([["1 flying"]]);
+    tell({ type: "user", text: "again" }, { type: "auto", calls: ["uav_1 sweeps"], by: "risky", steps }, { type: "plan_step", line: 0, state: "done" });
+    expect(numbers()).toEqual([["1 done"]]);
+  });
+
+  it("keeps the plan while a flight outside it is asked", () => {
+    erase = drawPlan(map);
+    tell({ type: "user", text: "go" }, PLAN, { type: "approval_closed", id: "a", approved: true });
+    tell({ type: "approval", id: "b", calls: ["uav_1 turns"], plan: false, steps: [] }, { type: "approval_closed", id: "b", approved: true });
+    tell({ type: "plan_step", line: 1, state: "flying" });
+    expect(numbers()).toEqual([["1 next", "4 next"], ["2 flying"]]);
   });
 
   it("lights up the step that is pressed", () => {
@@ -99,7 +118,7 @@ describe("the plan on the map", () => {
     expect(shown()[1]![0]!.getAttribute("aria-pressed")).toBe("true");
     expect(lines.features[lines.features.length - 1]!.properties.width).toBe(6);
     // The next plan starts with none.
-    tell({ ...PLAN, id: "b" });
+    tell({ ...PLAN, id: "b", steps: [...STEPS] });
     expect(useChatStore.getState().litLine).toBeNull();
   });
 

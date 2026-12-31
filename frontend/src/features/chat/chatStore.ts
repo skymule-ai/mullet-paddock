@@ -18,9 +18,13 @@ export type ChatItem =
       /** By line: a step without one is still to come. */
       states?: Record<number, PlanStepState>;
     }
-  | { kind: "auto"; calls: string[]; by: ChatMode };
+  | { kind: "auto"; calls: string[]; by: ChatMode; steps?: (PlanStep | null)[]; states?: Record<number, PlanStepState> };
 
 export type ApprovalItem = Extract<ChatItem, { kind: "approval" }>;
+/** Flights that the map can draw, asked or not. */
+export type FlightsItem = Extract<ChatItem, { kind: "approval" | "auto" }>;
+
+const hasFlights = (item: ChatItem): item is FlightsItem => (item.kind === "approval" || item.kind === "auto") && Boolean(item.steps?.length);
 
 interface ChatStoreState {
   connected: boolean;
@@ -34,7 +38,7 @@ interface ChatStoreState {
   loading: string | null;
   /** Oldest first. */
   items: ChatItem[];
-  /** The line of the plan on the map that the operator points at, in the chat or on the map. */
+  /** The line of the flights on the map that the operator points at, in the chat or on the map. */
   litLine: number | null;
   setLitLine: (line: number | null) => void;
   setConnected: (connected: boolean, reason?: string) => void;
@@ -60,13 +64,13 @@ function withEvent(items: ChatItem[], event: ChatEvent): ChatItem[] {
     case "approval":
       return [...items, { kind: "approval", id: event.id, calls: event.calls, plan: event.plan, why: event.why, steps: event.steps }];
     case "plan_step": {
-      const at = items.map((item) => item.kind === "approval" && item.plan && item.approved).lastIndexOf(true);
+      const at = items.map((item) => hasFlights(item) && (item.kind === "auto" || item.approved === true)).lastIndexOf(true);
       return items.map((item, index) =>
-        index === at && item.kind === "approval" ? { ...item, states: { ...item.states, [event.line]: event.state } } : item
+        index === at && hasFlights(item) ? { ...item, states: { ...item.states, [event.line]: event.state } } : item
       );
     }
     case "auto":
-      return [...items, { kind: "auto", calls: event.calls, by: event.by }];
+      return [...items, { kind: "auto", calls: event.calls, by: event.by, steps: event.steps }];
     case "approval_closed":
       return items.map((item) => (item.kind === "approval" && item.id === event.id ? { ...item, approved: event.approved } : item));
     default:
@@ -75,11 +79,11 @@ function withEvent(items: ChatItem[], event: ChatEvent): ChatItem[] {
   }
 }
 
-/** The plan to draw on the map: the one that waits for an answer, or the one being flown. */
-export function planOnMap({ items, busy }: Pick<ChatStoreState, "items" | "busy">): ApprovalItem | undefined {
+/** The flights to draw on the map, a plan or not: those that wait for an answer, or those being flown. */
+export function flightsOnMap({ items, busy }: Pick<ChatStoreState, "items" | "busy">): FlightsItem | undefined {
   if (!busy) return undefined;
-  const plan = items.slice(items.map(({ kind }) => kind).lastIndexOf("user") + 1).filter((item): item is ApprovalItem => item.kind === "approval" && Boolean(item.plan)).pop();
-  return plan?.approved === false ? undefined : plan;
+  const last = items.slice(items.map(({ kind }) => kind).lastIndexOf("user") + 1).filter(hasFlights).pop();
+  return last?.kind === "approval" && last.approved === false ? undefined : last;
 }
 
 /** The conversation, exactly as the server tells it: nothing is added here before it says so. */
