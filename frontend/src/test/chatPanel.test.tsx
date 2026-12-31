@@ -125,6 +125,19 @@ describe("ChatPanel", () => {
     expect(screen.getAllByRole("button", { name: "Picture: Look · uav_1" }).every((each) => !fold().contains(each))).toBe(true);
   });
 
+  it("keeps the three newest pictures at hand and the older ones in the fold", () => {
+    const images = ["a", "b", "c", "d", "e"].map((name) => `data:,${name}`);
+    show([{ kind: "user", text: "look" }, done(LOOK, images)]);
+    const inFold = (inside: boolean) =>
+      screen
+        .getAllByRole("button", { name: "Picture: Look · uav_1" })
+        .filter((each) => fold().contains(each) === inside)
+        .map((each) => within(each).getByRole("img").getAttribute("src"));
+    expect(inFold(false)).toEqual(images.slice(-3));
+    expect(inFold(true)).toEqual(images.slice(0, 2));
+    expect(line().textContent).toBe("Worked: 1 step, 5 pictures");
+  });
+
   it("says what is happening while the last turn runs", () => {
     const before: ChatItem[] = [{ kind: "user", text: "one" }, done(LOOK), { kind: "user", text: "two" }];
     const lines = () => Array.from(document.querySelectorAll(".chat-fold > summary"), (each) => each.textContent);

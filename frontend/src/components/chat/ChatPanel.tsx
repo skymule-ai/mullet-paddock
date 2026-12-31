@@ -44,10 +44,14 @@ function ToolRow({ item, unfinished }: { item: ToolItem; unfinished: "waiting" |
   );
 }
 
+/** Beside a turn's line; a sweep with its looks takes twenty, and they would fill the chat. */
+const PICTURES_SHOWN = 3;
+
 const counted = (count: number, what: string) => `${count} ${what}${count === 1 ? "" : "s"}`;
 
 /**
- * A turn's work on one line, which opens on its rows, with its pictures small at its right.
+ * A turn's work on one line, which opens on its rows, with its newest pictures small at its right and
+ * the older ones after the rows.
  *
  * @param props.running - Whether the line says what is happening now rather than what was done.
  */
@@ -55,6 +59,7 @@ function Worked({ calls, running, children }: { calls: ToolItem[]; running: bool
   const pictures = calls.flatMap(({ id, name, args, result }) =>
     (result?.images ?? []).map((src, index) => ({ key: `${id}-${index}`, src, alt: `Picture: ${toolTitle(name, args)}` }))
   );
+  const older = pictures.slice(0, -PICTURES_SHOWN);
   const now = calls.filter((call) => !call.result).pop();
   // A call that waits for the operator is not happening: the line must not read as if it were.
   const asking = useChatStore((state) => state.items.some((item) => item.kind === "approval" && item.approved === undefined));
@@ -66,7 +71,7 @@ function Worked({ calls, running, children }: { calls: ToolItem[]; running: bool
     <div className="chat-worked">
       {pictures.length > 0 && (
         <div className="chat-pictures">
-          {pictures.map(({ key, src, alt }) => (
+          {pictures.slice(-PICTURES_SHOWN).map(({ key, src, alt }) => (
             <Picture key={key} src={src} alt={alt} />
           ))}
         </div>
@@ -76,7 +81,16 @@ function Worked({ calls, running, children }: { calls: ToolItem[]; running: bool
           <ChevronRight size={14} />
           <span className="chat-tool-title">{line}</span>
         </summary>
-        <div className="chat-steps">{children}</div>
+        <div className="chat-steps">
+          {children}
+          {older.length > 0 && (
+            <div className="chat-older">
+              {older.map(({ key, src, alt }) => (
+                <Picture key={key} src={src} alt={alt} />
+              ))}
+            </div>
+          )}
+        </div>
       </details>
     </div>
   );
