@@ -169,17 +169,22 @@ function ApprovalCard({ item, connected, onAnswer }: ApprovalCardProps) {
   );
 }
 
-/** Loading takes the present model away and lasts a while, so it is asked first. */
-function LoadCard({ model, present, onAnswer }: { model: ChatModel; present: ChatModel; onAnswer: (load: boolean) => void }) {
+/** Loading takes the model on the GPU away and lasts a while; an outside one is sent the whole chat. */
+function ChangeCard({ to, from, onAnswer }: { to: ChatModel; from: ChatModel; onAnswer: (yes: boolean) => void }) {
+  const lost = from.outside ? "The model on our GPU, if there is one," : from.label;
   return (
-    <Card title={`Load ${model.label}?`} className="chat-approval">
-      <p className="chat-why">{`${present.label} is unloaded first, and nobody answers until ${model.label} is ready: a minute or more. Every drone has to be on the ground.`}</p>
+    <Card title={to.outside ? `Send the chat to ${to.label}?` : `Load ${to.label}?`} className="chat-approval">
+      <p className="chat-why">
+        {to.outside
+          ? `The chat leaves our network: all of it so far, and from here on every message and every picture of the drones, goes to ${to.outside}. On a free plan the provider may use them to train its models.`
+          : `${lost} is unloaded first, and nobody answers until ${to.label} is ready: a minute or more. Every drone has to be on the ground.`}
+      </p>
       <div className="chat-answers">
         <button type="button" className="btn" onClick={() => onAnswer(false)}>
           Cancel
         </button>
         <button type="button" className="btn btn-primary" onClick={() => onAnswer(true)}>
-          Load
+          {to.outside ? "Send" : "Load"}
         </button>
       </div>
     </Card>
@@ -203,7 +208,7 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
   const present = models.find(({ name }) => name === model);
   const modelReady = Boolean(present?.ready) && !loading;
   // Not shown while the server would refuse it, or when no model would be lost.
-  const toLoad = connected && !busy && modelReady ? wanted : null;
+  const asked = connected && !busy && !loading && (modelReady || wanted?.outside) ? wanted : null;
   // While a flight waits for approval, the calls asked for together with it wait too.
   const asking = items.some((item) => item.kind === "approval" && item.approved === undefined);
   const unfinished = asking ? "waiting" : "running";
@@ -219,13 +224,13 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
 
   function choose(chosen: ChatModel) {
     // With nothing loaded there is nothing to lose.
-    if (!chosen.ready && modelReady) return setWanted(chosen);
+    if (chosen.outside || (!chosen.ready && modelReady)) return setWanted(chosen);
     setWanted(null);
     send({ type: chosen.ready ? "model" : "load", name: chosen.name });
   }
 
-  function answerLoad(load: boolean) {
-    if (load && toLoad) send({ type: "load", name: toLoad.name });
+  function answerChange(yes: boolean) {
+    if (yes && asked) send(asked.outside ? { type: "model", name: asked.name, consent: true } : { type: "load", name: asked.name });
     setWanted(null);
   }
 
@@ -271,6 +276,7 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
   else if (loading) note = `Loading ${models.find(({ name }) => name === loading)?.label ?? loading}: it can take a minute or more.`;
   else if (!modelReady) note = "No model is loaded: choose one above.";
   else if (busy) note = asking ? "Waiting for your answer" : "Working...";
+  else if (present?.outside) note = `This chat goes to ${present.outside}.`;
 
   return (
     <aside className="chat" aria-label="Chat">
@@ -302,7 +308,7 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
           );
         })}
       </div>
-      {toLoad && present && <LoadCard model={toLoad} present={present} onAnswer={answerLoad} />}
+      {asked && present && <ChangeCard to={asked} from={present} onAnswer={answerChange} />}
       <div className="chat-bar">
         <p className="chat-note" role="status">
           {note}

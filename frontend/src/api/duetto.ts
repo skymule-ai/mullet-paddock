@@ -13,6 +13,8 @@ export interface ChatModel {
   ready: boolean;
   /** The server can load it, in place of the one there is. */
   loadable: boolean;
+  /** The host of an outside provider, which is sent the whole chat; null for a model of ours. */
+  outside: string | null;
 }
 
 /** Which flights wait for the operator: every one, those outside an approved plan, or the risky ones. */
@@ -54,6 +56,8 @@ export type AgentMessage =
 export type ChatCommand =
   | { type: "user"; text: string }
   | { type: "approve" | "reject"; id: string }
-  | { type: "model" | "load"; name: string }
+  /** `consent` is the operator's yes to an outside model: without it the server refuses. */
+  | { type: "model"; name: string; consent?: true }
+  | { type: "load"; name: string }
   | { type: "mode"; name: ChatMode }
   | { type: "stop" | "reset" };
