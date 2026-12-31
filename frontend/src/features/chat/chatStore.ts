@@ -30,6 +30,8 @@ interface ChatStoreState {
   model: string;
   mode: ChatMode;
   busy: boolean;
+  /** The name of the model being loaded: until it is there nobody answers. */
+  loading: string | null;
   /** Oldest first. */
   items: ChatItem[];
   /** The line of the plan on the map that the operator points at, in the chat or on the map. */
@@ -88,6 +90,7 @@ export const useChatStore = create<ChatStoreState>((set) => ({
   model: "",
   mode: "ask",
   busy: false,
+  loading: null,
   items: [],
   litLine: null,
   setLitLine: (litLine) => set({ litLine }),
@@ -96,7 +99,7 @@ export const useChatStore = create<ChatStoreState>((set) => ({
     set((state) => {
       switch (message.type) {
         case "state":
-          return { models: message.models, model: message.model, mode: message.mode, busy: message.busy };
+          return { models: message.models, model: message.model, mode: message.mode, busy: message.busy, loading: message.loading };
         case "history":
           return { items: message.events.reduce(withEvent, []) };
         default:

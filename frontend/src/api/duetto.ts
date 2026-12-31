@@ -9,8 +9,10 @@ export interface ChatModel {
   detail: string;
   /** Who made it, such as "qwen" or "meta"; picks the icon. */
   provider: string;
-  /** Loaded: only such a model can be chosen. */
+  /** Loaded: it can answer now. */
   ready: boolean;
+  /** The server can load it, in place of the one there is. */
+  loadable: boolean;
 }
 
 /** Which flights wait for the operator: every one, those outside an approved plan, or the risky ones. */
@@ -47,11 +49,11 @@ export type ChatEvent =
 export type AgentMessage =
   | ChatEvent
   | { type: "history"; events: ChatEvent[] }
-  | { type: "state"; models: ChatModel[]; model: string; mode: ChatMode; busy: boolean };
+  | { type: "state"; models: ChatModel[]; model: string; mode: ChatMode; busy: boolean; loading: string | null };
 
 export type ChatCommand =
   | { type: "user"; text: string }
   | { type: "approve" | "reject"; id: string }
-  | { type: "model"; name: string }
+  | { type: "model" | "load"; name: string }
   | { type: "mode"; name: ChatMode }
   | { type: "stop" | "reset" };

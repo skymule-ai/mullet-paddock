@@ -9,7 +9,8 @@ interface ModelPickerProps {
   /** The name of the one in use. */
   model: string;
   disabled: boolean;
-  onChoose: (name: string) => void;
+  /** One that is ready, or that can be loaded. */
+  onChoose: (model: ChatModel) => void;
 }
 
 /**
@@ -45,24 +46,27 @@ export function ModelPicker({ models, model, disabled, onChoose }: ModelPickerPr
         <ChevronDown size={14} />
       </button>
       <div ref={menu} id={id} className="chat-menu" role="group" aria-label="Models" {...{ popover: "auto" }}>
-        {models.map(({ name, label, detail, provider, ready }) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={name === model}
-            disabled={disabled || !ready}
-            onClick={() => name !== model && onChoose(name)}
-            {...{ popovertarget: id, popovertargetaction: "hide" }}
-          >
-            <ProviderIcon provider={provider} />
-            <span className="chat-menu-text">
-              {label}
-              <span>{detail}</span>
-              {!ready && <span>{`Not loaded: make vlm MODEL=${name}`}</span>}
-            </span>
-            {name === model && <Check size={16} />}
-          </button>
-        ))}
+        {models.map((each) => {
+          const { name, label, detail, provider, ready, loadable } = each;
+          return (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={name === model}
+              disabled={disabled || !(ready || loadable)}
+              onClick={() => !(ready && name === model) && onChoose(each)}
+              {...{ popovertarget: id, popovertargetaction: "hide" }}
+            >
+              <ProviderIcon provider={provider} />
+              <span className="chat-menu-text">
+                {label}
+                <span>{detail}</span>
+                {!ready && <span>{loadable ? "Not loaded: choose it to load it" : "Not available now"}</span>}
+              </span>
+              {name === model && <Check size={16} />}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
