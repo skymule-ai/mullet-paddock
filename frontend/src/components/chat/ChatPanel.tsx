@@ -170,21 +170,32 @@ function ApprovalCard({ item, connected, onAnswer }: ApprovalCardProps) {
 }
 
 /** Loading takes the model on the GPU away and lasts a while; an outside one is sent the whole chat. */
-function ChangeCard({ to, from, onAnswer }: { to: ChatModel; from: ChatModel; onAnswer: (yes: boolean) => void }) {
+function ChangeCard({ to, from, continuing, onAnswer }: { to: ChatModel; from: ChatModel; continuing: boolean; onAnswer: (yes: boolean) => void }) {
+  const action = to.outside ? "Send" : to.ready ? "Switch" : "Load";
+  const title = to.outside ? `Send the chat to ${to.label}?` : `${to.ready ? "Switch to" : "Load"} ${to.label}?`;
   const lost = from.outside ? "The model on our GPU, if there is one," : from.label;
   return (
-    <Card title={to.outside ? `Send the chat to ${to.label}?` : `Load ${to.label}?`} className="chat-approval">
-      <p className="chat-why">
-        {to.outside
-          ? `The chat leaves our network: all of it so far, and from here on every message and every picture of the drones, goes to ${to.outside}. On a free plan the provider may use them to train its models.`
-          : `${lost} is unloaded first, and nobody answers until ${to.label} is ready: a minute or more. Every drone has to be on the ground.`}
-      </p>
+    <Card title={title} className="chat-approval">
+      {to.outside ? (
+        <p className="chat-why">
+          The chat leaves our network. All messages so far, recent drone pictures, and future messages and pictures go to {to.outside}. On a free plan the provider may use them for training.
+        </p>
+      ) : !to.ready && (
+        <p className="chat-why">
+          {from.ready && `${lost} is unloaded first. `}Loading may take a minute or more. Every drone has to be on the ground.
+        </p>
+      )}
+      {continuing && (
+        <p className="chat-why">
+          {to.label} will receive the conversation, tool results and recent pictures. A long chat may exceed its context window.
+        </p>
+      )}
       <div className="chat-answers">
         <button type="button" className="btn" onClick={() => onAnswer(false)}>
           Cancel
         </button>
         <button type="button" className="btn btn-primary" onClick={() => onAnswer(true)}>
-          {to.outside ? "Send" : "Load"}
+          {action}
         </button>
       </div>
     </Card>
@@ -207,8 +218,8 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
   const [wanted, setWanted] = useState<ChatModel | null>(null);
   const present = models.find(({ name }) => name === model);
   const modelReady = Boolean(present?.ready) && !loading;
-  // Not shown while the server would refuse it, or when no model would be lost.
-  const asked = connected && !busy && !loading && (modelReady || wanted?.outside) ? wanted : null;
+  const continuing = items.some(({ kind }) => kind === "user");
+  const asked = connected && !busy && !loading ? models.find((each) => each.name === wanted?.name && (each.ready || each.loadable)) : null;
   // While a flight waits for approval, the calls asked for together with it wait too.
   const asking = items.some((item) => item.kind === "approval" && item.approved === undefined);
   const unfinished = asking ? "waiting" : "running";
@@ -223,14 +234,13 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
   }
 
   function choose(chosen: ChatModel) {
-    // With nothing loaded there is nothing to lose.
-    if (chosen.outside || (!chosen.ready && modelReady)) return setWanted(chosen);
+    if (chosen.outside || (continuing && chosen.name !== model) || (!chosen.ready && modelReady)) return setWanted(chosen);
     setWanted(null);
     send({ type: chosen.ready ? "model" : "load", name: chosen.name });
   }
 
   function answerChange(yes: boolean) {
-    if (yes && asked) send(asked.outside ? { type: "model", name: asked.name, consent: true } : { type: "load", name: asked.name });
+    if (yes && asked) send(asked.outside ? { type: "model", name: asked.name, consent: true } : { type: asked.ready ? "model" : "load", name: asked.name });
     setWanted(null);
   }
 
@@ -308,7 +318,7 @@ export function ChatPanel({ send, onClose }: ChatPanelProps) {
           );
         })}
       </div>
-      {asked && present && <ChangeCard to={asked} from={present} onAnswer={answerChange} />}
+      {asked && present && <ChangeCard to={asked} from={present} continuing={continuing} onAnswer={answerChange} />}
       <div className="chat-bar">
         <p className="chat-note" role="status">
           {note}

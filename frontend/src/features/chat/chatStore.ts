@@ -4,7 +4,7 @@ import type { AgentMessage, ChatEvent, ChatMode, ChatModel, PlanStep, PlanStepSt
 
 /** One entry of the conversation as it is drawn: a call and its result are one. */
 export type ChatItem =
-  | { kind: "user" | "text" | "error" | "stopped"; text: string }
+  | { kind: "user" | "model_changed" | "text" | "error" | "stopped"; text: string }
   | { kind: "tool"; id: string; name: string; args: string; result?: { ok: boolean; summary: string; images: string[] } }
   /** `approved` is missing while it waits for the operator. */
   | {
@@ -47,6 +47,8 @@ interface ChatStoreState {
 
 function withEvent(items: ChatItem[], event: ChatEvent): ChatItem[] {
   switch (event.type) {
+    case "model_changed":
+      return [...items, { kind: event.type, text: `${event.previous} → ${event.current}` }];
     case "user":
     case "text":
       return [...items, { kind: event.type, text: event.text }];

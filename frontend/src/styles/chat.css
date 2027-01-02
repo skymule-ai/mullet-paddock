@@ -140,6 +140,13 @@
   white-space: pre-wrap;
 }
 
+.chat-message[data-kind="model_changed"] {
+  border-top: 1px solid var(--chat-raised);
+  padding-top: 8px;
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
 .chat-message code {
   border-radius: var(--radius);
   padding: 1px 4px;
