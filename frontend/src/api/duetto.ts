@@ -32,6 +32,7 @@ export type PlanStepState = "flying" | "done" | "failed";
 
 /** What makes up the conversation; the server sends it all again to a page that reconnects. */
 export type ChatEvent =
+  | { type: "model_changed"; previous: string; current: string }
   | { type: "user" | "text"; text: string }
   | { type: "error"; message: string }
   | { type: "stopped"; ok: boolean; summary: string }

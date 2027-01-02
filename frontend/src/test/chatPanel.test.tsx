@@ -247,6 +247,21 @@ describe("ChatPanel", () => {
     expect(screen.queryByRole("button", { name: "Load" })).toBeNull();
   });
 
+  it("warns before switching with a conversation and replays the change outside folded tools", () => {
+    act(() => useChatStore.setState({ models: [{ ...QWEN, ready: true }, MUSE] }));
+    show([{ kind: "user", text: "Look" }, done(LOOK)]);
+    fireEvent.click(entries()[0]);
+    expect(screen.getByText(/long chat may exceed/)).toBeTruthy();
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(button("Switch"));
+    expect(send.mock.calls).toEqual([[{ type: "model", name: "qwen4" }]]);
+    const change = { type: "model_changed", previous: MUSE.label, current: QWEN.label } as const;
+    act(() => useChatStore.getState().ingest(change));
+    expect(folded("Muse Glimmer 1.5 → Qwen4")).toBe(false);
+    act(() => useChatStore.getState().ingest({ type: "history", events: [change] }));
+    expect(screen.getByText("Muse Glimmer 1.5 → Qwen4")).toBeTruthy();
+  });
+
   it("says that a model is loading, and sends nothing meanwhile", () => {
     fireEvent.change(message(), { target: { value: "decolla" } });
     act(() => useChatStore.setState({ loading: "qwen4" }));
@@ -261,7 +276,7 @@ describe("ChatPanel", () => {
       act(() => useChatStore.setState({ models: [{ ...MUSE, ready }, GEMINI] }));
       fireEvent.click(entries()[1]);
       expect(send).not.toHaveBeenCalled();
-      expect(screen.getByText(/all of it so far.*every picture of the drones, goes to api.example/)).toBeTruthy();
+      expect(screen.getByText(/All messages so far.*recent drone pictures.*go to api.example/)).toBeTruthy();
       fireEvent.click(button("Cancel"));
       expect(send).not.toHaveBeenCalled();
     }
